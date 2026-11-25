@@ -195,7 +195,7 @@ const Reports = () => {
                                     onClick={() => setSelectedPeriod(p.id)}
                                     style={{
                                         padding: '12px',
-                                        background: selectedPeriod === p.id ? 'rgba(72, 219, 251, 0.1)' : 'rgba(255,255,255,0.03)',
+                                        background: selectedPeriod === p.id ? 'rgba(14, 165, 233, 0.08)' : '#f8fafc',
                                         border: `1px solid ${selectedPeriod === p.id ? 'var(--accent-cyan)' : 'var(--border-industrial)'}`,
                                         borderRadius: 'var(--radius-sm)',
                                         cursor: 'pointer',
@@ -228,16 +228,16 @@ const Reports = () => {
                                 borderRadius: 'var(--radius-sm)'
                             }}
                         >
-                            {downloading ? 'GENERATING PDF...' : 'GENERATE REPORT // DOWNLOAD'}
+                            {downloading ? 'Generating PDF...' : 'Generate & Download PDF Report'}
                         </button>
                     </div>
                 </Card>
 
                 {/* ARCHIVE PANEL */}
                 <Card title="DOCUMENT ARCHIVE">
-                    <div style={{ padding: '10px' }}>
+                    <div style={{ padding: '10px', maxHeight: '520px', overflowY: 'auto' }}>
                         {reports.length > 0 ? reports.map(report => (
-                            <div key={report.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '15px 0', borderBottom: '1px solid var(--border-industrial)' }}>
+                            <div key={report.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '15px 0', borderBottom: '1px solid var(--border-industrial)' }}>
                                 <div>
                                     <h5 style={{ margin: '0 0 5px', color: 'var(--text-main)', fontSize: '0.9rem' }}>{report.report_name}</h5>
                                     <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>{new Date(report.generated_date).toLocaleDateString()} {new Date(report.generated_date).toLocaleTimeString()}</span>
@@ -256,9 +256,9 @@ const Reports = () => {
                                                 }).catch(() => alert("Failed to download archived report."));
                                         }
                                     }}
-                                    style={{ border: '1px solid var(--accent-cyan)', background: 'rgba(100, 255, 218, 0.1)', color: 'var(--accent-cyan)', padding: '5px 15px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.75rem', transition: 'all 0.2s' }}
+                                    style={{ border: '1px solid var(--accent-cyan)', background: 'rgba(14, 165, 233, 0.08)', color: 'var(--accent-cyan)', padding: '6px 15px', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.75rem', transition: 'all 0.2s' }}
                                 >
-                                    VIEW ARCHIVE
+                                    DOWNLOAD PDF
                                 </button>
                             </div>
                         )) : (

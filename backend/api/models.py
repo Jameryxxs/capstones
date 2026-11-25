@@ -181,10 +181,17 @@ class FishDelivery(models.Model):
 
     supply_source = models.ForeignKey(
         SupplySource,
-        on_delete=models.CASCADE
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
     )
     fish = models.ForeignKey(Fish, on_delete=models.CASCADE)
-    retailer = models.ForeignKey(Retailer, on_delete=models.CASCADE)
+    retailer = models.ForeignKey(
+        Retailer,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
     quantity = models.IntegerField()
     delivery_date = models.DateField()
     delivery_status = models.CharField(

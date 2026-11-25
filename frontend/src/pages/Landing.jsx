@@ -124,12 +124,10 @@ const Landing = () => {
                         An integrated, offline-first Progressive Web Application (PWA) facilitating offline-enabled data entry, supply chain identification, AI price forecasting, and automated bulletin reporting.
                     </h2>
                     
-                    {/* Action Buttons */}
+                    {/* Action Button */}
                     <div style={{ 
                         display: 'flex', 
-                        flexDirection: isMobile ? 'column' : 'row', 
                         justifyContent: 'center', 
-                        gap: '15px',
                         alignItems: 'center',
                         marginBottom: '60px'
                     }}>
@@ -143,31 +141,7 @@ const Landing = () => {
                             display: 'block',
                             boxSizing: 'border-box'
                         }}>
-                            ENTER COMMAND CENTER
-                        </Link>
-                        
-                        <Link to="/login" style={{ 
-                            padding: '16px 36px', 
-                            color: 'var(--text-main)', 
-                            textDecoration: 'none', 
-                            borderRadius: 'var(--radius-sm)',
-                            border: '1px solid var(--border-industrial)',
-                            background: 'var(--bg-card)',
-                            fontWeight: '800',
-                            fontSize: '0.85rem',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.5px',
-                            transition: 'all 0.2s ease',
-                            width: isMobile ? '100%' : 'auto',
-                            textAlign: 'center',
-                            display: 'block',
-                            boxSizing: 'border-box',
-                            boxShadow: 'var(--shadow-command)'
-                        }}
-                        onMouseOver={(e) => { e.target.style.borderColor = 'var(--accent-cyan)'; e.target.style.color = 'var(--accent-cyan)'; }}
-                        onMouseOut={(e) => { e.target.style.borderColor = 'var(--border-industrial)'; e.target.style.color = 'var(--text-main)'; }}
-                        >
-                            OPERATOR LOGIN
+                            VIEW MARKET DASHBOARD
                         </Link>
                     </div>
 
@@ -258,7 +232,7 @@ const Landing = () => {
                     }}>
                         <div style={{ overflowX: 'auto' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '600px' }}>
-                                <thead style={{ background: 'rgba(255,255,255,0.05)', color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                                <thead style={{ background: 'var(--secondary-blue)', color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px' }}>
                                     <tr>
                                         <th style={{ padding: '15px 20px', borderBottom: '1px solid var(--border-industrial)' }}>Species</th>
                                         <th style={{ padding: '15px 20px', borderBottom: '1px solid var(--border-industrial)' }}>Category</th>
@@ -311,20 +285,18 @@ const Landing = () => {
                     gap: '24px'
                 }}>
                     {[
-                        { title: '📊 Up-to-Date Monitoring', desc: 'Centralized command center dashboard visualizing daily fish transactions, species, active retailer volumes, and instant market sentiments.', icon: '01' },
-                        { title: '🧠 Machine Learning Predictions', desc: 'Uses a Random Forest Regressor (Scikit-Learn) to output 7-day price forecasts based on seasonal monthly vectors and weekday cycles.', icon: '02' },
-                        { title: '🚢 GIS Vessel Identification', desc: 'Real-time positioning map of fishing vessels and grounds powered by React-Leaflet and distance-based ETAs using the Haversine formula.', icon: '03' },
-                        { title: '📍 Interactive SVG Stall Map', desc: 'High-fidelity architectural floor plan of 30 complex stalls, linking interactive units directly to active vendor logs and inventories.', icon: '04' },
-                        { title: '📄 Automated Bulletin Engine', desc: 'Compiles aggregated pricing, active retailers, and market parameters into standardized, print-ready bulletins using ReportLab PDFs.', icon: '05' },
-                        { title: '🔌 WebSockets Warning Feeds', desc: 'Asynchronous notification layers pushing wind warning notices and anomaly alerts instantly via Django Channels and Daphne.', icon: '06' }
+                        { title: 'Up-to-Date Monitoring', desc: 'Centralized dashboard visualizing daily fish transactions, species, active retailer volumes, and market sentiments.', icon: '01' },
+                        { title: 'Machine Learning Predictions', desc: 'Uses a Random Forest Regressor (Scikit-Learn) to output 7-day price forecasts based on seasonal monthly vectors and weekday cycles.', icon: '02' },
+                        { title: 'GIS Vessel Identification', desc: 'Real-time positioning map of fishing vessels and grounds powered by React-Leaflet and distance-based ETAs using the Haversine formula.', icon: '03' },
+                        { title: 'Interactive SVG Stall Map', desc: 'Architectural floor plan of 30 market stalls, linking interactive units directly to active vendor logs and inventories.', icon: '04' },
+                        { title: 'Automated Bulletin Engine', desc: 'Compiles aggregated pricing, active retailers, and market parameters into standardized, print-ready bulletins using ReportLab PDFs.', icon: '05' },
+                        { title: 'Real-Time Warning Feeds', desc: 'Asynchronous notification layers pushing wind warning notices and anomaly alerts instantly via Django Channels and Daphne.', icon: '06' }
                     ].map((pillar, i) => (
                         <div key={i} style={{ 
                             padding: '30px', 
                             textAlign: 'left',
                             position: 'relative',
-                            background: 'transparent',
-                            border: 'none',
-                            boxShadow: 'none'
+                            borderRadius: 'var(--radius-md)'
                         }}
                         className="interactive-card"
                         >
@@ -372,9 +344,9 @@ const Landing = () => {
                         This system is presented in partial fulfillment of the requirements for the degree of Bachelor of Science in Information Technology (BSIT).
                     </p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '30px', fontSize: '0.85rem', fontWeight: 'bold', color: 'var(--text-muted)' }}>
-                        <div>👨‍💻 Martin Ryan Garay</div>
-                        <div>👨‍💻 Jhun Albert M. Mora</div>
-                        <div>👨‍💻 Edwin R. Viñas</div>
+                        <div>Martin Ryan Garay</div>
+                        <div>Jhun Albert M. Mora</div>
+                        <div>Edwin R. Viñas</div>
                     </div>
                 </div>
             </section>

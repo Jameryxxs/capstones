@@ -51,15 +51,15 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
     const allLinks = [
         { path: '/dashboard', label: 'Dashboard', icon: <Icons.Dashboard />, roles: ['admin', 'retailer', 'staff', 'guest', 'supplier'] },
         { path: '/market-map', label: 'Stall Map', icon: <Icons.Map />, roles: ['admin', 'retailer', 'staff', 'guest', 'supplier'] },
-        { path: '/my-stall', label: 'My Stall', icon: <Icons.Retailers />, roles: ['retailer', 'supplier'] },
-        { path: '/monitoring', label: 'Live Monitoring', icon: <Icons.Monitoring />, roles: ['admin', 'staff'] },
+        { path: '/my-stall', label: role === 'supplier' ? 'My Vessel' : 'My Stall', icon: <Icons.Retailers />, roles: ['retailer', 'supplier'] },
+        { path: '/monitoring', label: 'Live Monitoring', icon: <Icons.Monitoring />, roles: ['admin', 'staff', 'guest', 'retailer', 'supplier'] },
         { path: '/data-entry', label: 'Data Entry', icon: <Icons.DataEntry />, roles: ['admin', 'staff'] },
-        { path: '/bulletin-management', label: 'Bulletins', icon: <Icons.Bulletin />, roles: ['admin'] },
+        { path: '/bulletin-management', label: 'Bulletins', icon: <Icons.Bulletin />, roles: ['admin', 'staff'] },
         { path: '/prices', label: 'Fish Prices', icon: <Icons.Prices />, roles: ['admin', 'retailer', 'staff', 'guest', 'supplier'] },
-        { path: '/retailers', label: 'Port Directory', icon: <Icons.Retailers />, roles: ['admin', 'staff', 'guest'] },
+        { path: '/retailers', label: 'Port Directory', icon: <Icons.Retailers />, roles: ['admin', 'staff', 'guest', 'retailer', 'supplier'] },
         { path: '/supply', label: 'Supply Sources', icon: <Icons.Supply />, roles: ['admin', 'staff'] },
         { path: '/reports', label: 'Reports', icon: <Icons.Reports />, roles: ['admin', 'retailer', 'staff', 'supplier'] },
-        { path: '/analytics', label: 'Analytics', icon: <Icons.Analytics />, roles: ['admin'] },
+        { path: '/analytics', label: 'Analytics', icon: <Icons.Analytics />, roles: ['admin', 'staff'] },
         { path: '/applications', label: 'Applications', icon: <Icons.Applications />, roles: ['admin'] },
         { path: '/staff-management', label: 'Staff Management', icon: <Icons.Staff />, roles: ['admin'] },
         { path: '/settings', label: 'Settings', icon: <Icons.Settings />, roles: ['admin', 'retailer', 'staff', 'supplier'] },
@@ -101,10 +101,11 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
                 background: 'var(--bg-sidebar)', 
                 color: 'var(--text-main)', 
                 height: '100vh', 
+                boxSizing: 'border-box',
                 position: 'fixed', 
                 top: 0, 
                 left: (isMobile && !isOpen) ? '-240px' : 0,
-                padding: '80px 0 20px',
+                padding: '70px 0 16px',
                 display: 'flex',
                 flexDirection: 'column',
                 zIndex: 900,
@@ -112,7 +113,7 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
                 boxShadow: 'var(--shadow-command)',
                 transition: 'left 0.3s ease, width 0.3s ease'
             }}>
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
                     {filteredLinks.map(link => (
                         <NavLink 
                             key={link.path} 
@@ -121,15 +122,15 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: (!isMobile && !isOpen) ? 'center' : 'flex-start',
-                                padding: (!isMobile && !isOpen) ? '14px 0' : '14px 24px',
+                                padding: (!isMobile && !isOpen) ? '12px 0' : '11px 22px',
                                 color: isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
                                 textDecoration: 'none',
                                 borderRight: isActive ? '3px solid var(--accent-cyan)' : '3px solid transparent',
-                                background: isActive ? 'rgba(100, 255, 218, 0.05)' : 'transparent',
-                                fontSize: '0.8rem',
-                                fontWeight: isActive ? '800' : '400',
+                                background: isActive ? 'rgba(14, 165, 233, 0.08)' : 'transparent',
+                                fontSize: '0.78rem',
+                                fontWeight: isActive ? '800' : '500',
                                 textTransform: 'uppercase',
-                                letterSpacing: '1px',
+                                letterSpacing: '0.8px',
                                 transition: 'var(--transition-fast)'
                             })}
                         >
@@ -172,7 +173,7 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
                         }}
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                        {(!isMobile && !isOpen) ? null : 'LOGOUT // EXIT'}
+                        {(!isMobile && !isOpen) ? null : 'Logout'}
                     </button>
                 )}
             </aside>

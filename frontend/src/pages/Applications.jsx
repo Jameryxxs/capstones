@@ -55,7 +55,8 @@ const Applications = () => {
     const handleApproveClick = (app) => {
         if (app.requested_role === 'retailer') {
             setApprovingApp(app);
-            setStallNumber('');
+            const match = (app.business_name || '').toUpperCase().match(/F(0[1-9]|[12]\d|30)/);
+            setStallNumber(match ? match[0] : 'F01');
         } else {
             submitApprove(app.id, null);
         }
@@ -91,24 +92,30 @@ const Applications = () => {
     const processedApps = applications.filter(a => a.status !== 'pending');
 
     return (
-        <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto' }}>
-            <h1 style={{ marginBottom: '30px', color: 'var(--primary-navy)' }}>Account Applications</h1>
+        <div className="page-fade-in">
+            <div style={{ marginBottom: '30px' }}>
+                <h1 style={{ margin: 0, color: 'var(--primary-navy)', fontSize: '2rem', letterSpacing: '1px' }}>Account Applications</h1>
+                <p style={{ color: 'var(--text-muted)', margin: '4px 0 0' }}>Review and approve port retailer and supplier registration requests</p>
+            </div>
 
             {approvingApp && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <Card style={{ width: '400px', maxWidth: '90%' }}>
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', boxSizing: 'border-box', zIndex: 1000 }}>
+                    <Card style={{ width: '420px', maxWidth: '100%', borderTop: '4px solid var(--accent-cyan)' }}>
                         <h3 style={{ marginTop: 0, color: 'var(--primary-navy)' }}>Assign Stall Number</h3>
                         <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Please assign a stall number for <strong>{approvingApp.full_name}</strong>.</p>
-                        <input 
-                            type="text" 
-                            placeholder="e.g. Stall 14-B" 
+                        <select
                             value={stallNumber}
                             onChange={(e) => setStallNumber(e.target.value)}
                             style={{ width: '100%', padding: '10px', marginTop: '10px', marginBottom: '20px', border: '1px solid var(--border-industrial)', borderRadius: '6px' }}
-                        />
+                        >
+                            {Array.from({ length: 30 }, (_, i) => {
+                                const code = `F${(i + 1).toString().padStart(2, '0')}`;
+                                return <option key={code} value={code}>{code}</option>;
+                            })}
+                        </select>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                             <button onClick={() => setApprovingApp(null)} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid var(--text-muted)', borderRadius: '6px', cursor: 'pointer' }}>Cancel</button>
-                            <button onClick={() => submitApprove(approvingApp.id, stallNumber || 'TBD')} className="btn-primary" style={{ padding: '8px 16px' }}>Confirm Approval</button>
+                            <button onClick={() => submitApprove(approvingApp.id, stallNumber || 'F01')} className="btn-primary" style={{ padding: '8px 16px' }}>Confirm Approval</button>
                         </div>
                     </Card>
                 </div>
@@ -137,13 +144,12 @@ const Applications = () => {
                 </Card>
             )}
 
-            <Card style={{ marginBottom: '30px' }}>
-                <h3 style={{ margin: '0 0 20px', padding: '20px 20px 0', color: 'var(--primary-navy)' }}>Pending Applications ({pendingApps.length})</h3>
+            <Card title={`PENDING APPLICATIONS (${pendingApps.length})`} style={{ marginBottom: '30px' }}>
                 {pendingApps.length === 0 ? (
-                    <p style={{ padding: '0 20px 20px', color: 'var(--text-muted)' }}>No pending applications at this time.</p>
+                    <p style={{ margin: 0, color: 'var(--text-muted)' }}>No pending applications at this time.</p>
                 ) : (
                     <div className="table-responsive">
-                        <table className="table" style={{ background: '#fff', boxShadow: '0 0 10px rgba(0,0,0,0.1)', width: '100%' }}>
+                        <table className="table">
                             <thead style={{ background: '#1b4471', color: '#fff' }}>
                                 <tr>
                                     <th>Name</th>
@@ -158,16 +164,16 @@ const Applications = () => {
                                 {pendingApps.map(app => (
                                     <tr 
                                         key={app.id}
-                                        style={newAppIds.includes(app.id) ? { animation: 'pulseGlow 2s infinite', background: 'rgba(100, 255, 218, 0.1)' } : {}}
+                                        style={newAppIds.includes(app.id) ? { animation: 'pulseGlow 2s infinite', background: 'rgba(14, 165, 233, 0.08)' } : {}}
                                     >
-                                        <td style={{ fontWeight: '600' }}>{app.full_name} {newAppIds.includes(app.id) && <span style={{fontSize:'0.6rem', background:'var(--accent-cyan)', color:'#000', padding:'2px 5px', borderRadius:'4px', marginLeft:'5px'}}>NEW</span>}</td>
+                                        <td style={{ fontWeight: '600' }}>{app.full_name} {newAppIds.includes(app.id) && <span style={{fontSize:'0.6rem', background:'var(--accent-cyan)', color:'#fff', padding:'2px 5px', borderRadius:'4px', marginLeft:'5px'}}>NEW</span>}</td>
                                         <td>{app.contact_number}</td>
                                         <td>{app.business_name || 'N/A'}</td>
                                         <td><span style={{ padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 'bold', background: 'var(--secondary-blue)' }}>{app.requested_role.toUpperCase()}</span></td>
                                         <td style={{ color: 'var(--accent-cyan)', fontWeight: '600' }}>{app.appointment_date}</td>
                                         <td>
                                             <button onClick={() => handleApproveClick(app)} className="btn-primary" style={{ padding: '6px 12px', fontSize: '0.75rem', marginRight: '10px' }}>Approve</button>
-                                            <button onClick={() => handleReject(app.id)} style={{ padding: '6px 12px', fontSize: '0.75rem', background: 'transparent', color: 'var(--danger-red)', border: '1px solid var(--danger-red)', borderRadius: '4px', cursor: 'pointer' }}>Reject</button>
+                                            <button onClick={() => handleReject(app.id)} style={{ padding: '6px 12px', fontSize: '0.75rem', background: 'transparent', color: 'var(--danger-red)', border: '1px solid var(--danger-red)', borderRadius: '4px', cursor: 'pointer', fontWeight: '700' }}>Reject</button>
                                         </td>
                                     </tr>
                                 ))}
@@ -177,10 +183,9 @@ const Applications = () => {
                 )}
             </Card>
 
-            <Card>
-                <h3 style={{ margin: '0 0 20px', padding: '20px 20px 0', color: 'var(--primary-navy)' }}>Processed Applications</h3>
+            <Card title="PROCESSED APPLICATIONS">
                 <div className="table-responsive">
-                    <table className="table" style={{ background: '#fff', boxShadow: '0 0 10px rgba(0,0,0,0.1)', width: '100%' }}>
+                    <table className="table">
                         <thead style={{ background: '#1b4471', color: '#fff' }}>
                             <tr>
                                 <th style={{ width: '35%', textAlign: 'left' }}>Name</th>

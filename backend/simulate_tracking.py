@@ -4,8 +4,8 @@ import urllib.request
 import urllib.error
 
 BASE_URL = "http://127.0.0.1:8000/api"
-LUCENA_LAT = 13.9333
-LUCENA_LNG = 121.6167
+LUCENA_LAT = 13.9038
+LUCENA_LNG = 121.6214
 
 def login():
     url = f"{BASE_URL}/auth/login/"

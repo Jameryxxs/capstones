@@ -3,7 +3,7 @@ import Card from './Card';
 
 const BulletinBoard = ({ bulletins }) => {
     return (
-        <Card title="PORT ADVISORIES // BULLETIN BOARD">
+        <Card title="Port Advisories & Bulletin Board">
             <div style={{ maxHeight: '400px', overflowY: 'auto', paddingRight: '10px' }}>
                 {bulletins.length === 0 ? (
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', fontStyle: 'italic' }}>NO RECENT ADVISORIES</p>

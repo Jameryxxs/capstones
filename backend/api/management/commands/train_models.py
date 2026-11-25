@@ -114,15 +114,15 @@ class Command(BaseCommand):
                 # Predict Price
                 pred_price = model_price.predict(future_X)[0]
                 
-                # Calculate Confidence Score based on tree variance
+                # Calculate Confidence Score based on tree variance (percentage 50% - 99%)
                 tree_preds = np.array([tree.predict(future_X)[0] for tree in model_price.estimators_])
                 std_dev = np.std(tree_preds)
                 mean_pred = pred_price if pred_price > 0 else 1
                 variance_ratio = std_dev / mean_pred
-                confidence_score = max(0.5, min(0.99, 1.0 - variance_ratio))
+                confidence_score = max(50.0, min(99.0, (1.0 - variance_ratio) * 100.0))
                 
                 # Predict Supply
-                pred_supply = int(model_supply.predict(future_X)[0])
+                pred_supply = int(round(model_supply.predict(future_X)[0]))
                 
                 trend = 'stable'
                 if pred_price > curr_price_1_ago + 2:
@@ -170,17 +170,21 @@ class Command(BaseCommand):
                             Notification.objects.bulk_create(notifications)
                         
                         # 2. WebSocket Broadcast
-                        channel_layer = get_channel_layer()
-                        async_to_sync(channel_layer.group_send)(
-                            "market_updates",
-                            {
-                                "type": "broadcast_update",
-                                "data": {
-                                    "type": "SYSTEM_ALERT",
-                                    "message": f"Anomaly detected for {fish.fish_name}!"
-                                }
-                            }
-                        )
+                        try:
+                            channel_layer = get_channel_layer()
+                            if channel_layer:
+                                async_to_sync(channel_layer.group_send)(
+                                    "market_updates",
+                                    {
+                                        "type": "broadcast_update",
+                                        "data": {
+                                            "type": "SYSTEM_ALERT",
+                                            "message": f"Anomaly detected for {fish.fish_name}!"
+                                        }
+                                    }
+                                )
+                        except Exception as e:
+                            print(f"WS Broadcast Warning: {e}")
                 
                 # Update Lags for next day
                 recent_prices.append(pred_price)

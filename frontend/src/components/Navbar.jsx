@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import api, { getUserRole, retailerApi } from '../api';
+import { Link } from 'react-router-dom';
+import api, { getUserRole, retailerApi, supplyApi } from '../api';
 
 const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
     const [unreadCount, setUnreadCount] = useState(0);
     const [notifications, setNotifications] = useState([]);
     const [showDropdown, setShowDropdown] = useState(false);
+    const [showGuideModal, setShowGuideModal] = useState(false);
+    const [guideTab, setGuideTab] = useState('overview');
     const [profileName, setProfileName] = useState('');
-    const navigate = useNavigate();
 
     const getStatusText = () => {
         const role = getUserRole();
@@ -26,12 +27,19 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
 
     const fetchProfile = async () => {
         const role = getUserRole();
-        if (role === 'retailer' || role === 'supplier') {
+        if (role === 'retailer') {
             try {
                 const res = await retailerApi.getMe();
                 setProfileName(res.data.business_name);
             } catch (err) {
-                console.error("Error fetching profile:", err);
+                console.error("Error fetching retailer profile:", err);
+            }
+        } else if (role === 'supplier') {
+            try {
+                const res = await supplyApi.getMe();
+                setProfileName(res.data.boat_name || res.data.supplier_name);
+            } catch (err) {
+                console.error("Error fetching supplier profile:", err);
             }
         }
     };
@@ -77,14 +85,6 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
             if (socket) socket.close();
         };
     }, []);
-
-    const handleLogout = () => {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('username');
-        navigate('/login');
-        window.location.reload();
-    };
 
     const markAsRead = async (id) => {
         // Optimistic UI update
@@ -166,14 +166,38 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
                 </h2>
             </Link>
             
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: isMobile ? '10px' : '20px' }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: isMobile ? '10px' : '16px' }}>
+                <button
+                    type="button"
+                    onClick={() => setShowGuideModal(true)}
+                    style={{
+                        padding: isMobile ? '5px 10px' : '6px 13px',
+                        borderRadius: '6px',
+                        border: '1px solid var(--border-industrial)',
+                        background: 'var(--secondary-blue)',
+                        color: 'var(--primary-navy)',
+                        fontSize: '0.72rem',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        whiteSpace: 'nowrap'
+                    }}
+                >
+                    <span>{isMobile ? 'Guide' : 'System Guide'}</span>
+                </button>
+
                 {!isAuthPage && (
                     <div style={{ position: 'relative' }}>
                         <div 
                             onClick={() => setShowDropdown(!showDropdown)}
-                            style={{ cursor: 'pointer', opacity: showDropdown ? 1 : 0.8, transition: '0.3s' }}
+                            style={{ cursor: 'pointer', opacity: showDropdown ? 1 : 0.8, transition: '0.3s', display: 'flex', alignItems: 'center' }}
                         >
-                            <span style={{ fontSize: isMobile ? '1.1rem' : '1.4rem', color: 'var(--accent-cyan)' }}>🔔</span>
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--primary-navy)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                            </svg>
                             {unreadCount > 0 && (
                                 <span style={{ 
                                     position: 'absolute', 
@@ -234,7 +258,7 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
                                                 style={{ 
                                                     padding: '15px', 
                                                     borderBottom: '1px solid var(--border-industrial)', 
-                                                    background: notif.is_read ? 'transparent' : 'rgba(100, 255, 218, 0.03)',
+                                                    background: notif.is_read ? 'transparent' : 'rgba(14, 165, 233, 0.06)',
                                                     cursor: 'pointer',
                                                     borderLeft: notif.is_read ? 'none' : '3px solid var(--accent-cyan)',
                                                     transition: 'background 0.2s'
@@ -256,7 +280,7 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
                                                 <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', lineHeight: '1.4' }}>
                                                     {notif.message}
                                                 </div>
-                                                <div style={{ fontSize: '0.6rem', color: 'rgba(100, 255, 218, 0.5)', marginTop: '8px', textAlign: 'right' }}>
+                                                <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', marginTop: '8px', textAlign: 'right', fontWeight: '600' }}>
                                                     {new Date(notif.created_at).toLocaleString()}
                                                 </div>
                                             </div>
@@ -273,7 +297,7 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
                         <Link to="/login" style={{ textDecoration: 'none', color: 'var(--text-muted)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Login</Link>
                         <Link to="/register" style={{ 
                             textDecoration: 'none', 
-                            color: 'var(--primary-navy)', 
+                            color: '#ffffff', 
                             background: 'var(--accent-cyan)', 
                             padding: isMobile ? '6px 12px' : '8px 16px', 
                             borderRadius: 'var(--radius-sm)',
@@ -284,31 +308,266 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
                         }}>Register</Link>
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            background: 'var(--safe-green)',
+                            boxShadow: '0 0 8px var(--safe-green)',
+                            display: 'inline-block'
+                        }} />
                         <div style={{ color: 'var(--accent-cyan)', fontSize: '0.7rem', fontWeight: '800', display: isMobile ? 'none' : 'block', textTransform: 'uppercase', letterSpacing: '1px' }}>
                             {getStatusText()}
                         </div>
-                        <button 
-                            onClick={handleLogout}
-                            style={{
-                                padding: '6px 12px',
-                                background: 'rgba(255, 71, 87, 0.1)',
-                                color: 'var(--fail-red)',
-                                border: '1px solid var(--fail-red)',
-                                borderRadius: 'var(--radius-sm)',
-                                fontSize: '0.65rem',
-                                fontWeight: '900',
-                                cursor: 'pointer',
-                                textTransform: 'uppercase',
-                                letterSpacing: '1px',
-                                transition: 'all 0.3s ease'
-                            }}
-                        >
-                            LOGOUT
-                        </button>
                     </div>
                 )}
             </div>
+
+            {/* INTERACTIVE SYSTEM GUIDE MODAL */}
+            {showGuideModal && (
+                <div
+                    onClick={() => setShowGuideModal(false)}
+                    style={{
+                        position: 'fixed',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        background: 'rgba(15, 23, 42, 0.65)',
+                        zIndex: 3000,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '15px'
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: '100%',
+                            maxWidth: '780px',
+                            maxHeight: '86vh',
+                            background: 'var(--bg-card)',
+                            borderRadius: '14px',
+                            border: '1px solid var(--border-industrial)',
+                            boxShadow: '0 20px 50px rgba(0,0,0,0.4)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            overflow: 'hidden'
+                        }}
+                    >
+                        {/* Modal Header */}
+                        <div style={{
+                            padding: '18px 24px',
+                            background: 'var(--primary-navy)',
+                            color: '#ffffff',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center'
+                        }}>
+                            <div>
+                                <div style={{ fontSize: '0.68rem', fontWeight: '800', color: '#38bdf8', letterSpacing: '1.5px', textTransform: 'uppercase' }}>
+                                    PFDA – LUCENA FISH PORT COMPLEX
+                                </div>
+                                <h3 style={{ margin: '2px 0 0', fontSize: '1.2rem', fontWeight: '900', color: '#ffffff' }}>
+                                    FishLedger System Guide & Operational Architecture
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowGuideModal(false)}
+                                style={{
+                                    background: 'rgba(255,255,255,0.15)',
+                                    border: 'none',
+                                    color: '#fff',
+                                    width: '32px',
+                                    height: '32px',
+                                    borderRadius: '50%',
+                                    cursor: 'pointer',
+                                    fontWeight: '900',
+                                    fontSize: '0.9rem'
+                                }}
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        {/* Modal Tabs */}
+                        <div style={{
+                            display: 'flex',
+                            gap: '8px',
+                            padding: '12px 24px',
+                            background: 'var(--secondary-blue)',
+                            borderBottom: '1px solid var(--border-industrial)',
+                            overflowX: 'auto'
+                        }}>
+                            {[
+                                { id: 'overview', label: 'Core Modules' },
+                                { id: 'roles', label: 'User Roles' },
+                                { id: 'sufficiency', label: 'Supply & Sufficiency Formula' },
+                                { id: 'workflow', label: 'System Workflow' }
+                            ].map(tab => (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => setGuideTab(tab.id)}
+                                    style={{
+                                        padding: '7px 14px',
+                                        borderRadius: '8px',
+                                        border: 'none',
+                                        fontWeight: '800',
+                                        fontSize: '0.75rem',
+                                        cursor: 'pointer',
+                                        whiteSpace: 'nowrap',
+                                        background: guideTab === tab.id ? 'var(--primary-navy)' : 'white',
+                                        color: guideTab === tab.id ? 'white' : 'var(--text-main)'
+                                    }}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* Modal Content Body */}
+                        <div style={{ padding: '22px 24px', overflowY: 'auto', fontSize: '0.86rem', lineHeight: '1.6', color: 'var(--text-main)' }}>
+                            {guideTab === 'overview' && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                    <p style={{ margin: 0, padding: '12px 15px', background: 'rgba(14, 165, 233, 0.08)', borderRadius: '8px', borderLeft: '4px solid var(--accent-cyan)' }}>
+                                        <strong>What is FishLedger?</strong> FishLedger is an offline-capable <strong>Progressive Web Application (PWA)</strong> designed for the <strong>PFDA – Lucena Fish Port Complex (Brgy. Dalahican, Lucena City)</strong> to digitize fish market price monitoring, retailer stall mapping, supply origin tracking, automated PFDA bulletin generation, and predictive analytics.
+                                    </p>
+
+                                    {[
+                                        {
+                                            title: '1. Retailer Information & Interactive Stall Map',
+                                            desc: 'Digital layout of the 30 Market Stalls (F01–F30) with color-coded availability badges (Available, Low Stock, Sold Out), species filter chips, and direct links to compare stall prices.'
+                                        },
+                                        {
+                                            title: '2. Supply Source Identification & Live Map',
+                                            desc: 'Tracks fish supply origins across Quezon Province & regional fishing grounds (Tayabas Bay, Pagbilao, Lamon Bay, Sariaya, Polillo, etc.) with a live map centered on PFDA Lucena Fish Port Complex (13.9038° N, 121.6214° E), Haversine distance/ETA, and weather data.'
+                                        },
+                                        {
+                                            title: '3. Separated Port Supply vs. Retailer Stall Stock (Offline-First PWA)',
+                                            desc: 'Only Port Admin & Staff record official unloaded Port Fish Supply (kg) in Data Entry. Retailers update their stall retail price (₱/kg) and table availability in My Stall (with auto-depletion) without inflating port supply.'
+                                        },
+                                        {
+                                            title: '4. Predictive Analytics & Lucena City Population Sufficiency',
+                                            desc: 'Compares registered port fish supply against the official PSA Lucena City Population (278,924 residents) consumption requirement (28,160 kg/day) and uses Machine Learning to forecast 7-day fish prices and supply.'
+                                        },
+                                        {
+                                            title: '5. Automated PFDA "Bantay Presyo" PDF Report Generation',
+                                            desc: 'Automatically generates and archives the official PFDA – Lucena Fish Port Complex "Bantay Presyo" Fish Price Monitoring Bulletin in PDF format for Daily, Weekly, Monthly, and Annual periods.'
+                                        }
+                                    ].map((item, idx) => (
+                                        <div key={idx} style={{ padding: '12px 15px', background: 'var(--secondary-blue)', borderRadius: '8px', border: '1px solid var(--border-industrial)' }}>
+                                            <div style={{ fontWeight: '800', color: 'var(--primary-navy)', marginBottom: '4px' }}>{item.title}</div>
+                                            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>{item.desc}</div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {guideTab === 'roles' && (
+                                <div style={{ display: 'grid', gap: '12px' }}>
+                                    {[
+                                        {
+                                            role: 'Port Administrator & Staff (PFDA Officers)',
+                                            color: 'var(--primary-navy)',
+                                            points: [
+                                                'Log official Port Fish Supply unloadings (kg) in Data Entry (offline-capable).',
+                                                'Manage Supply Sources (register fishing vessels, trucks, and fishing ground coordinates).',
+                                                'Approve Retailer & Supplier account applications and assign market stall numbers (F01–F30).',
+                                                'Post official market advisories/weather bulletins and download official Bantay Presyo PDF reports.'
+                                            ]
+                                        },
+                                        {
+                                            role: 'Fish Retailers (Market Hall Stall Owners)',
+                                            color: 'var(--success-green)',
+                                            points: [
+                                                'Post daily retail prices (₱/kg) and stall availability status on My Stall.',
+                                                'Enable Auto-Depletion Mode or use Quick-Sell buttons (-10 kg, Low Stock, Sold Out) so stall volume decreases automatically during market hours without typing.',
+                                                'Automatically updates the Interactive Stall Map and Market Price List for consumers.'
+                                            ]
+                                        },
+                                        {
+                                            role: 'Suppliers / Vessel Operators',
+                                            color: 'var(--accent-cyan)',
+                                            points: [
+                                                'Update vessel status (At Sea, In Transit, Docked at Port) and estimated arrival schedule.',
+                                                'View verified fish delivery logs recorded by Port Staff.'
+                                            ]
+                                        },
+                                        {
+                                            role: 'Consumers / Public Guests',
+                                            color: 'var(--safety-orange)',
+                                            points: [
+                                                'Browse the Market Price List to compare stall prices and find the Best Price badge for each species.',
+                                                'Click Locate Stall to highlight the exact stall on the Interactive Stall Map.'
+                                            ]
+                                        }
+                                    ].map((r, i) => (
+                                        <div key={i} style={{ padding: '14px 16px', background: 'var(--secondary-blue)', borderRadius: '8px', borderLeft: `4px solid ${r.color}` }}>
+                                            <div style={{ fontWeight: '900', color: r.color, marginBottom: '6px', fontSize: '0.92rem' }}>{r.role}</div>
+                                            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', color: 'var(--text-main)' }}>
+                                                {r.points.map((pt, j) => <li key={j} style={{ marginBottom: '4px' }}>{pt}</li>)}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {guideTab === 'sufficiency' && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                                    <div style={{ padding: '14px 16px', background: 'var(--secondary-blue)', borderRadius: '8px', borderLeft: '4px solid #1e3a8a' }}>
+                                        <div style={{ fontWeight: '900', color: 'var(--primary-navy)', marginBottom: '6px' }}>
+                                            1. Why Port Supply and Retailer Stall Stock Are Separated
+                                        </div>
+                                        <div style={{ fontSize: '0.82rem' }}>
+                                            • <strong>Official Port Supply (FishDelivery)</strong> is recorded strictly by <strong>Admin & Staff</strong> when catch is unloaded at the pier. This powers the Port Supply Trends, Top Species Volume, and Population Sufficiency.<br />
+                                            • <strong>Retailer Stall Stock (FishPrice / Inventory)</strong> reflects what is currently left on a retailer&apos;s table (<code>Available</code>, <code>Low Stock</code>, <code>Sold Out</code>). As a retailer sells fish throughout the day, their table stock decreases to <code>0 kg</code> without deleting the port&apos;s historical landed supply.
+                                        </div>
+                                    </div>
+
+                                    <div style={{ padding: '14px 16px', background: 'var(--secondary-blue)', borderRadius: '8px', borderLeft: '4px solid var(--accent-cyan)' }}>
+                                        <div style={{ fontWeight: '900', color: 'var(--primary-navy)', marginBottom: '6px' }}>
+                                            2. Lucena City Population vs. Fish Supply Sufficiency Formula
+                                        </div>
+                                        <div style={{ fontSize: '0.82rem' }}>
+                                            • <strong>Lucena City Population (PSA Census)</strong>: <code>278,924 residents</code><br />
+                                            • <strong>Per Capita Fish Consumption (DOST-FNRI / BFAR)</strong>: <code>36.85 kg / person / year</code> (<code>0.10096 kg / person / day</code>)<br />
+                                            • <strong>Daily City Fish Requirement</strong>: <code>278,924 × 0.10096 = 28,160 kg / day</code> (<code>197,120 kg / 7 days</code> • <code>844,800 kg / 30 days</code> • <code>10,278,349 kg / year</code>)<br />
+                                            • <strong>Sufficiency %</strong>: <code>(Registered Port Supply ÷ Target Requirement) × 100</code><br />
+                                            • <strong>Thresholds</strong>: <code>≥ 100% Sufficient</code> | <code>70%–99% Moderate</code> | <code>&lt; 70% Deficit</code>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {guideTab === 'workflow' && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                    {[
+                                        { step: 'STEP 1', title: 'Register Supply Sources & Vessels', detail: 'Admin/Staff add Fishing Locations (e.g., Tayabas Bay, Pagbilao, Mauban) and register Fishing Vessels in Supply Sources. Active vessels appear on the Live Supply Map.' },
+                                        { step: 'STEP 2', title: 'Log Official Port Fish Supply (Admin / Staff)', detail: 'When catch is unloaded at Dalahican Port, Staff record the species and volume (kg) in Data Entry. Works offline and syncs automatically.' },
+                                        { step: 'STEP 3', title: 'Post Stall Prices & Auto-Deplete Stock (Retailer)', detail: 'Retailers post their daily retail price (₱/kg) in My Stall and turn on Auto-Deplete Stock (or click -10 kg / Sold Out) as their fish sells down.' },
+                                        { step: 'STEP 4', title: 'Consumer Price Comparison & Stall Locator', detail: 'Consumers open Market Price List to see the Best Price stall for each fish and click Locate Stall to view it on the Interactive Stall Map.' },
+                                        { step: 'STEP 5', title: 'AI 7-Day Forecast & Official Bantay Presyo PDF', detail: 'Port authorities review the 7-day AI price/supply forecast in Analytics and download the official PFDA Bantay Presyo PDF bulletin in Reports.' }
+                                    ].map((s, idx) => (
+                                        <div key={idx} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', padding: '12px 14px', background: 'var(--secondary-blue)', borderRadius: '8px' }}>
+                                            <span style={{ padding: '4px 10px', background: 'var(--primary-navy)', color: '#fff', borderRadius: '6px', fontSize: '0.7rem', fontWeight: '900', whiteSpace: 'nowrap' }}>
+                                                {s.step}
+                                            </span>
+                                            <div>
+                                                <div style={{ fontWeight: '800', color: 'var(--primary-navy)' }}>{s.title}</div>
+                                                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{s.detail}</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </nav>
     );
 };

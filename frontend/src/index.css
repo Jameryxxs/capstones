@@ -17,6 +17,7 @@
   
   /* Text */
   --text-main: #334155;         /* Slate-700 */
+  --text-light: #475569;        /* Slate-600 */
   --text-muted: #64748b;        /* Slate-500 */
   --text-accent: #0ea5e9;       /* Coastal Blue */
   
@@ -93,6 +94,55 @@ h1, h2, h3, .brand-font {
   letter-spacing: 0.5px;
 }
 
+/* Global Responsive Table Classes (.table & .table-responsive) */
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-industrial);
+  background: var(--bg-card);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.85rem;
+  color: var(--text-main);
+}
+
+.table thead tr {
+  background-color: var(--secondary-blue);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-industrial);
+}
+
+.table th {
+  padding: 12px 16px;
+  font-weight: 700;
+  font-size: 0.72rem;
+  color: inherit;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-light);
+  color: var(--text-main);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
 /* Global Form Styling - Minimal Input */
 input, select, textarea {
   width: 100%;
@@ -155,7 +205,6 @@ code {
 
 @media (max-width: 768px) {
   main {
-    padding: 70px 15px 30px !important;
     margin-left: 0 !important;
   }
   
@@ -167,106 +216,7 @@ code {
   }
 }
 
-/* MARKET MAP RESPONSIVE STYLES */
-.map-page-container {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-
-.map-search-section {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 15px;
-    background: var(--bg-card);
-    padding: 20px;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border-light);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-}
-
-.map-search-section input, .map-search-section select {
-    width: 100%;
-    padding: 10px;
-    border: 1px solid var(--border-light);
-    border-radius: 6px;
-    background: var(--bg-main);
-    color: var(--text-main);
-}
-
-.map-view-card {
-    background: var(--bg-card);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border-light);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-}
-
-.map-card-header {
-    padding: 20px;
-    border-bottom: 1px solid var(--border-light);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-}
-
-.map-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 15px;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-muted);
-}
-
-.map-canvas-container {
-    position: relative;
-    background: var(--bg-main);
-    width: 100%;
-    /* Create a responsive viewport height constraint */
-    height: 70vh; 
-    min-height: 400px;
-}
-
-.zoom-controls {
-    position: absolute;
-    bottom: 20px;
-    right: 20px;
-    z-index: 10;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    background: white;
-    padding: 5px;
-    border-radius: var(--radius-sm);
-    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-    border: 1px solid var(--border-light);
-}
-
-.zoom-controls button {
-    background: var(--bg-main);
-    border: 1px solid var(--border-light);
-    padding: 8px 12px;
-    border-radius: 4px;
-    font-weight: bold;
-    cursor: pointer;
-    font-size: 0.9rem;
-    transition: all 0.2s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 35px;
-}
-
-.zoom-controls button:hover {
-    background: var(--accent-cyan);
-    color: white;
-}
-
+/* MARKET MAP GLOBAL HELPERS */
 .btn-claim {
     padding: 12px;
     background-color: var(--accent-cyan);
@@ -281,56 +231,15 @@ code {
 }
 
 .btn-claim:hover {
-    background-color: #4338ca; /* darker indigo */
+    background-color: #0284c7;
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
-}
-
-.map-scroll-wrapper {
-    width: 100%;
-    height: 100%;
-    overflow: auto;
-    /* Smooth scrolling */
-    -webkit-overflow-scrolling: touch;
-    /* Standard scrollbar to ensure users know they can swipe */
-    scrollbar-width: thin;
-    scrollbar-color: var(--border-industrial) var(--bg-main);
-}
-
-.map-scroll-wrapper::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-}
-.map-scroll-wrapper::-webkit-scrollbar-track {
-    background: var(--bg-main);
-}
-.map-scroll-wrapper::-webkit-scrollbar-thumb {
-    background-color: var(--border-industrial);
-    border-radius: 4px;
-}
-
-.map-svg-container {
-    min-width: 1000px; /* Forces horizontal scrolling on phones */
-    min-height: 600px; /* Forces vertical scrolling on phones */
-    width: max-content;
-    height: max-content;
-    transition: transform 0.3s ease;
-    padding: 20px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
 }
 
 @keyframes pulseGlow {
-  0% { box-shadow: inset 0 0 0 rgba(100, 255, 218, 0); background: transparent; }
-  50% { box-shadow: inset 0 0 10px rgba(100, 255, 218, 0.5); background: rgba(100, 255, 218, 0.1); }
-  100% { box-shadow: inset 0 0 0 rgba(100, 255, 218, 0); background: transparent; }
-}
-
-.map-svg-element {
-    width: 1000px;
-    height: 600px;
-    filter: drop-shadow(0 10px 15px rgba(0,0,0,0.1));
+  0% { box-shadow: inset 0 0 0 rgba(14, 165, 233, 0); background: transparent; }
+  50% { box-shadow: inset 0 0 10px rgba(14, 165, 233, 0.5); background: rgba(14, 165, 233, 0.1); }
+  100% { box-shadow: inset 0 0 0 rgba(14, 165, 233, 0); background: transparent; }
 }
 
 .stall-block {
@@ -339,7 +248,7 @@ code {
 }
 
 .stall-block:hover {
-    filter: brightness(1.1);
+    filter: brightness(1.08);
     stroke: var(--accent-cyan);
     stroke-width: 2px;
 }

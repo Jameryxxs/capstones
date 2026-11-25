@@ -26,16 +26,75 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
-// Add response interceptor to handle 401 errors (Session Expired)
+// Add response interceptor to handle 401 errors with automatic token refresh
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+    failedQueue.forEach((prom) => {
+        if (error) {
+            prom.reject(error);
+        } else {
+            prom.resolve(token);
+        }
+    });
+    failedQueue = [];
+};
+
 api.interceptors.response.use(
     (response) => response,
-    (error) => {
-        if (error.response && error.response.status === 401) {
-            // Clear local storage and redirect to login if not already there
-            localStorage.removeItem("access_token");
-            localStorage.removeItem("refresh_token");
-            if (!window.location.pathname.includes('/login')) {
-                window.location.href = '/login?expired=true';
+    async (error) => {
+        const originalRequest = error.config;
+        if (
+            error.response &&
+            error.response.status === 401 &&
+            originalRequest &&
+            !originalRequest._retry &&
+            !originalRequest.url?.includes("auth/login/") &&
+            !originalRequest.url?.includes("auth/refresh/")
+        ) {
+            const refreshToken = localStorage.getItem("refresh_token");
+            if (refreshToken) {
+                if (isRefreshing) {
+                    return new Promise((resolve, reject) => {
+                        failedQueue.push({ resolve, reject });
+                    })
+                        .then((token) => {
+                            originalRequest.headers.Authorization = `Bearer ${token}`;
+                            return api(originalRequest);
+                        })
+                        .catch((err) => Promise.reject(err));
+                }
+
+                originalRequest._retry = true;
+                isRefreshing = true;
+
+                try {
+                    const res = await axios.post(`${API_BASE_URL}auth/refresh/`, {
+                        refresh: refreshToken,
+                    });
+                    const newAccess = res.data.access;
+                    localStorage.setItem("access_token", newAccess);
+                    api.defaults.headers.common.Authorization = `Bearer ${newAccess}`;
+                    processQueue(null, newAccess);
+                    originalRequest.headers.Authorization = `Bearer ${newAccess}`;
+                    return api(originalRequest);
+                } catch (refreshError) {
+                    processQueue(refreshError, null);
+                    localStorage.removeItem("access_token");
+                    localStorage.removeItem("refresh_token");
+                    if (!window.location.pathname.includes("/login")) {
+                        window.location.href = "/login?expired=true";
+                    }
+                    return Promise.reject(refreshError);
+                } finally {
+                    isRefreshing = false;
+                }
+            } else {
+                localStorage.removeItem("access_token");
+                if (!window.location.pathname.includes("/login")) {
+                    window.location.href = "/login?expired=true";
+                }
             }
         }
         return Promise.reject(error);
@@ -95,8 +154,11 @@ export const priceApi = {
 export const supplyApi = {
     getAll: () => api.get("supply-sources/"),
     getOne: (id) => api.get(`supply-sources/${id}/`),
+    getMe: () => api.get("supply-sources/me/"),
+    updateMe: (data) => api.patch("supply-sources/me/", data),
     create: (data) => api.post("supply-sources/", data),
     update: (id, data) => api.patch(`supply-sources/${id}/`, data),
+    updateLocation: (id, data) => api.post(`supply-sources/${id}/update_location/`, data),
     delete: (id) => api.delete(`supply-sources/${id}/`),
 };
 

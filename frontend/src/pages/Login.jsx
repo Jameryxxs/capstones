@@ -34,13 +34,13 @@ const Login = () => {
 
     return (
         <div style={{ 
-            minHeight: '80vh', 
+            minHeight: 'calc(100vh - 140px)', 
             display: 'flex', 
             alignItems: 'center', 
             justifyContent: 'center',
-            padding: '20px'
+            padding: '20px 10px'
         }}>
-            <Card style={{ width: '100%', maxWidth: '420px', padding: '40px', borderTop: '4px solid var(--accent-cyan)' }}>
+            <Card style={{ width: '100%', maxWidth: '420px', padding: 'clamp(24px, 5vw, 40px)', borderTop: '4px solid var(--accent-cyan)' }}>
                 <div style={{ textAlign: 'center', marginBottom: '40px' }}>
                     <h2 style={{ color: 'var(--text-main)', fontSize: '1.5rem', margin: '0 0 10px', letterSpacing: '2px' }}>SYSTEM LOGIN</h2>
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px' }}>

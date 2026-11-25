@@ -10,8 +10,8 @@ django.setup()
 
 from api.models import SupplySource
 
-PORT_LAT = 13.9413
-PORT_LNG = 121.6212
+PORT_LAT = 13.9038
+PORT_LNG = 121.6214
 SPEED = 0.005 # Movement per step
 
 def simulate():

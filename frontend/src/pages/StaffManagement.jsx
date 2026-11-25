@@ -84,6 +84,32 @@ const StaffManagement = () => {
         }
     };
 
+    const handleToggleActive = async (staff) => {
+        const nextState = staff.is_active === false ? true : false;
+        const actionLabel = nextState ? 'activate' : 'deactivate';
+        if (!window.confirm(`Are you sure you want to ${actionLabel} @${staff.username}?`)) return;
+        try {
+            await api.patch(`users/${staff.id}/`, { is_active: nextState });
+            setSuccessMessage(`Account @${staff.username} has been ${nextState ? 'activated' : 'deactivated'}.`);
+            fetchStaff();
+        } catch (err) {
+            console.error(err);
+            setError('Failed to update staff status.');
+        }
+    };
+
+    const handleResetPassword = async (staff) => {
+        const newPass = window.prompt(`Enter a new temporary password for @${staff.username}:`, `stf${Math.floor(1000 + Math.random() * 9000)}!`);
+        if (!newPass) return;
+        try {
+            await api.patch(`users/${staff.id}/`, { password: newPass });
+            setSuccessMessage(`Password for @${staff.username} reset to: ${newPass}`);
+        } catch (err) {
+            console.error(err);
+            setError('Failed to reset password.');
+        }
+    };
+
     const inputStyle = {
         width: '100%',
         padding: '10px 12px',
@@ -105,10 +131,10 @@ const StaffManagement = () => {
     if (loading && staffList.length === 0) return <div style={{ padding: '20px' }}>Loading staff records...</div>;
 
     return (
-        <div className="page-fade-in" style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
+        <div className="page-fade-in">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px', marginBottom: '30px' }}>
                 <div>
-                    <h1 style={{ margin: '0 0 5px 0', color: 'var(--primary-navy)' }}>Staff Management</h1>
+                    <h1 style={{ margin: '0 0 5px 0', color: 'var(--primary-navy)', fontSize: '2rem' }}>Staff Management</h1>
                     <p style={{ margin: 0, color: 'var(--text-muted)' }}>Manage internal port administration employee accounts.</p>
                 </div>
                 <button 
@@ -188,10 +214,8 @@ const StaffManagement = () => {
                 </Card>
             )}
 
-            <Card>
-                <div style={{ padding: '20px' }}>
-                    <h3 style={{ margin: '0 0 20px 0', color: 'var(--primary-navy)' }}>Active Staff Roster ({staffList.length})</h3>
-                    
+            <Card title={`ACTIVE STAFF ROSTER (${staffList.length})`}>
+                <div>
                     {staffList.length === 0 ? (
                         <p style={{ color: 'var(--text-muted)' }}>No staff members found in the system.</p>
                     ) : (
@@ -203,7 +227,8 @@ const StaffManagement = () => {
                                         <th>Username</th>
                                         <th>Email</th>
                                         <th>Contact</th>
-                                        <th>Role</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -214,9 +239,39 @@ const StaffManagement = () => {
                                             <td>{staff.email}</td>
                                             <td>{staff.phone_number || 'N/A'}</td>
                                             <td>
-                                                <span style={{ padding: '4px 8px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 'bold', background: 'var(--secondary-blue)' }}>
-                                                    {staff.role.toUpperCase()}
+                                                <span style={{
+                                                    padding: '4px 8px',
+                                                    borderRadius: '4px',
+                                                    fontSize: '0.75rem',
+                                                    fontWeight: 'bold',
+                                                    color: staff.is_active === false ? 'var(--fail-red)' : 'var(--success-green)',
+                                                    background: staff.is_active === false ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)'
+                                                }}>
+                                                    {staff.is_active === false ? 'INACTIVE' : 'ACTIVE'}
                                                 </span>
+                                            </td>
+                                            <td style={{ display: 'flex', gap: '8px' }}>
+                                                <button
+                                                    onClick={() => handleResetPassword(staff)}
+                                                    style={{ padding: '4px 10px', background: 'transparent', border: '1px solid var(--accent-cyan)', color: 'var(--accent-cyan)', borderRadius: '4px', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 'bold' }}
+                                                >
+                                                    Reset Pass
+                                                </button>
+                                                <button
+                                                    onClick={() => handleToggleActive(staff)}
+                                                    style={{
+                                                        padding: '4px 10px',
+                                                        background: 'transparent',
+                                                        border: `1px solid ${staff.is_active === false ? 'var(--success-green)' : 'var(--fail-red)'}`,
+                                                        color: staff.is_active === false ? 'var(--success-green)' : 'var(--fail-red)',
+                                                        borderRadius: '4px',
+                                                        cursor: 'pointer',
+                                                        fontSize: '0.72rem',
+                                                        fontWeight: 'bold'
+                                                    }}
+                                                >
+                                                    {staff.is_active === false ? 'Activate' : 'Deactivate'}
+                                                </button>
                                             </td>
                                         </tr>
                                     ))}

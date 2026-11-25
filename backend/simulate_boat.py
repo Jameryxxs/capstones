@@ -59,8 +59,8 @@ def simulate_boat():
         
     print(f"Simulating movement for boat: {boat.boat_name} (ID: {boat.id})")
     
-    target_lat = 13.90683
-    target_lng = 121.62608
+    target_lat = 13.9038
+    target_lng = 121.6214
     
     curr_lat = 13.6000
     curr_lng = 121.7500

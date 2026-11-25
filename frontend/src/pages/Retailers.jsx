@@ -1,10 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Card from '../components/Card';
-import api from '../api';
+import api, { getUserRole } from '../api';
 import Table from '../components/Table';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 const Retailers = () => {
+    const location = useLocation();
+    const role = getUserRole() || 'guest';
+    const canEdit = role === 'admin' || role === 'staff';
     const [retailers, setRetailers] = useState([]);
     const [suppliers, setSuppliers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -57,6 +61,15 @@ const Retailers = () => {
                 ]);
                 setRetailers(retailerRes.data);
                 setSuppliers(supplierRes.data);
+                if (location.state?.editStall && (role === 'admin' || role === 'staff')) {
+                    setActiveTab('retailers');
+                    const target = retailerRes.data.find(
+                        r => r.stall_number === location.state.editStall || r.id === location.state.editStall
+                    );
+                    if (target) {
+                        handleEditClick(target);
+                    }
+                }
                 setLoading(false);
             } catch (err) {
                 console.error(err);
@@ -67,6 +80,7 @@ const Retailers = () => {
         fetchData();
 
         return () => window.removeEventListener('resize', handleResize);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const retailerColumns = [
@@ -86,7 +100,7 @@ const Retailers = () => {
                 </span>
             )
         },
-        {
+        ...(canEdit ? [{
             header: 'Actions',
             render: (row) => (
                 <button 
@@ -96,7 +110,7 @@ const Retailers = () => {
                     Edit
                 </button>
             )
-        }
+        }] : [])
     ];
 
     const supplierColumns = [
@@ -201,7 +215,7 @@ const Retailers = () => {
             <Card title={activeTab === 'suppliers' ? "ACTIVE SUPPLY VESSELS" : "REGISTERED MARKET STALLS"}>
                 {activeTab === 'suppliers' ? (
                     <Table 
-                        columns={isMobile ? supplierColumns.slice(0, 2).concat(supplierColumns.slice(3)) : supplierColumns} 
+                        columns={supplierColumns} 
                         data={filteredSuppliers} 
                     />
                 ) : (
@@ -213,8 +227,8 @@ const Retailers = () => {
             </Card>
 
             {editingRetailer && (
-                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-                    <Card style={{ width: '400px', maxWidth: '90%' }}>
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', boxSizing: 'border-box', zIndex: 1000 }}>
+                    <Card style={{ width: '420px', maxWidth: '100%', borderTop: '4px solid var(--accent-cyan)' }}>
                         <h3 style={{ marginTop: 0, color: 'var(--primary-navy)' }}>Edit Retailer Profile</h3>
                         <form onSubmit={handleUpdateRetailer}>
                             <div style={{ marginBottom: '15px' }}>
@@ -229,13 +243,20 @@ const Retailers = () => {
                             </div>
                             <div style={{ marginBottom: '15px' }}>
                                 <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '5px' }}>Stall Number</label>
-                                <input 
-                                    type="text" 
+                                <select 
                                     value={editFormData.stall_number}
                                     onChange={(e) => setEditFormData({...editFormData, stall_number: e.target.value})}
                                     style={{ width: '100%', padding: '8px', border: '1px solid var(--border-industrial)', borderRadius: '4px' }}
                                     required
-                                />
+                                >
+                                    {editFormData.stall_number && !/^F(0[1-9]|[12]\d|30)$/.test(editFormData.stall_number) && (
+                                        <option value={editFormData.stall_number}>{editFormData.stall_number}</option>
+                                    )}
+                                    {Array.from({ length: 30 }, (_, i) => {
+                                        const code = `F${(i + 1).toString().padStart(2, '0')}`;
+                                        return <option key={code} value={code}>{code}</option>;
+                                    })}
+                                </select>
                             </div>
                             <div style={{ marginBottom: '15px' }}>
                                 <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '5px' }}>Contact Number</label>

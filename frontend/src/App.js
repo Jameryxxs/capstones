@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
+import { getUserRole } from './api';
 
 // Pages
 import Landing from './pages/Landing';
@@ -21,6 +22,21 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Applications from './pages/Applications';
 import StaffManagement from './pages/StaffManagement';
+
+const ProtectedRoute = ({ children, allowedRoles }) => {
+  const token = localStorage.getItem('access_token');
+  const role = getUserRole();
+
+  if (!token || !role) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return children;
+};
 
 const Layout = ({ children }) => {
   const location = useLocation();
@@ -59,10 +75,11 @@ const Layout = ({ children }) => {
         <main 
           style={{ 
             flex: 1, 
-            padding: isMobile ? '70px 10px 30px' : '80px 40px 40px', 
+            padding: location.pathname === '/' ? '60px 0 0' : (isMobile ? '70px 15px 30px' : '80px 40px 40px'), 
             marginLeft: (isAuthPage || isMobile) ? 0 : (sidebarOpen ? '240px' : '70px'),
             transition: 'margin 0.3s ease',
             width: '100%',
+            minWidth: 0,
             boxSizing: 'border-box'
           }}
         >
@@ -82,19 +99,92 @@ function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/monitoring" element={<LiveMonitoring />} />
           <Route path="/market-map" element={<MarketMap />} />
-          <Route path="/my-stall" element={<MyProducts />} />
           <Route path="/prices" element={<Prices />} />
           <Route path="/retailers" element={<Retailers />} />
-          <Route path="/supply" element={<Supply />} />
-          <Route path="/reports" element={<Reports />} />
-          <Route path="/analytics" element={<Analytics />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/data-entry" element={<DataEntry />} />
-          <Route path="/bulletin-management" element={<BulletinManagement />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/applications" element={<Applications />} />
-          <Route path="/staff-management" element={<StaffManagement />} />
+
+          {/* Role-Protected Routes */}
+          <Route
+            path="/my-stall"
+            element={
+              <ProtectedRoute allowedRoles={['retailer', 'supplier', 'admin']}>
+                <MyProducts />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-products"
+            element={
+              <ProtectedRoute allowedRoles={['retailer', 'supplier', 'admin']}>
+                <MyProducts />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/supply"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'staff']}>
+                <Supply />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'staff', 'retailer', 'supplier']}>
+                <Reports />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/analytics"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'staff']}>
+                <Analytics />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'staff', 'retailer', 'supplier']}>
+                <Settings />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/data-entry"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'staff']}>
+                <DataEntry />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/bulletin-management"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'staff']}>
+                <BulletinManagement />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/applications"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <Applications />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/staff-management"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <StaffManagement />
+              </ProtectedRoute>
+            }
+          />
         </Routes>
       </Layout>
     </Router>

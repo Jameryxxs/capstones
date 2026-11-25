@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import api from '../api';
 import Card from '../components/Card';
 
 const Register = () => {
+    const location = useLocation();
+    const claimedStall = location.state?.stall_number || '';
     const [formData, setFormData] = useState({
         full_name: '',
         email: '',
         contact_number: '',
-        business_name: '',
+        business_name: claimedStall ? `Stall ${claimedStall}` : '',
         requested_role: 'retailer',
         appointment_date: ''
     });
@@ -34,14 +36,13 @@ const Register = () => {
     if (submitted) {
         return (
             <div style={{ 
-                minHeight: '100vh', 
+                minHeight: 'calc(100vh - 140px)', 
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
-                padding: '40px 20px',
-                background: '#f8fafc'
+                padding: '20px 10px'
             }}>
-                <Card style={{ width: '100%', maxWidth: '600px', padding: '50px', textAlign: 'center' }}>
+                <Card style={{ width: '100%', maxWidth: '600px', padding: 'clamp(24px, 5vw, 50px)', textAlign: 'center', borderTop: '4px solid var(--success-green)' }}>
                     <div style={{ color: 'var(--success-green)', marginBottom: '20px' }}>
                         <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
                     </div>
@@ -67,14 +68,13 @@ const Register = () => {
 
     return (
         <div style={{ 
-            minHeight: '100vh', 
+            minHeight: 'calc(100vh - 140px)', 
             display: 'flex', 
             alignItems: 'center', 
             justifyContent: 'center',
-            padding: '40px 20px',
-            background: '#f8fafc'
+            padding: '20px 10px'
         }}>
-            <Card style={{ width: '100%', maxWidth: '700px', padding: '40px' }}>
+            <Card style={{ width: '100%', maxWidth: '680px', padding: 'clamp(24px, 5vw, 40px)', borderTop: '4px solid var(--accent-cyan)' }}>
                 <div style={{ textAlign: 'center', marginBottom: '30px' }}>
                     <h2 style={{ color: 'var(--primary-navy)', fontSize: '1.8rem', margin: '0 0 10px', fontWeight: '800' }}>ACCOUNT APPLICATION</h2>
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Apply for Official Access to the Fish Port System</p>
@@ -92,7 +92,7 @@ const Register = () => {
                         />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '20px', marginBottom: '20px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px', marginBottom: '20px' }}>
                         <div>
                             <label style={{ fontSize: '0.7rem', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>EMAIL ADDRESS</label>
                             <input 

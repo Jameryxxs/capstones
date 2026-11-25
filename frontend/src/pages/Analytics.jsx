@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../api';
 import Card from '../components/Card';
 import { 
-    AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+    Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
     ScatterChart, Scatter, ZAxis, BarChart, Bar, LineChart, Line, Legend, ComposedChart,
     PieChart, Pie, Cell
 } from 'recharts';
@@ -179,22 +179,154 @@ const Analytics = () => {
         }
     }, [activeTab, selectedYear, selectedQuarter]);
 
-    const exportPDF = () => {
+    const getReportTitle = () => {
+        const currentFishName = fishes.find(f => f.id === parseInt(selectedFish, 10))?.fish_name || 'Selected Species';
+        const titles = {
+            forecast: `${forecastDays}-Day Price & Supply Forecast — ${currentFishName}`,
+            correlation: `Supply vs. Price Correlation Analysis — ${currentFishName}`,
+            seasonality: `12-Month Supply Seasonality — ${currentFishName}`,
+            comparison: `Comparative Species Price Analysis`,
+            historical_comparison: `Month-over-Month Historical Price Comparison — ${currentFishName}`,
+            suppliers: `Regional Supply Source Volume Performance`,
+            top_species: `Top 10 Landed Fish Species — Q${selectedQuarter} ${selectedYear}`,
+            vessel_arrivals: `Quarterly Vessel Arrivals — Year ${selectedYear}`,
+            ai_report: `Weekly Market Insight Report`
+        };
+        return titles[activeTab] || `Analytics Report — ${activeTab}`;
+    };
+
+    const exportPDF = async () => {
         setExporting(true);
         const input = document.getElementById('export-container');
         if (!input) {
             setExporting(false);
             return;
         }
-        html2canvas(input, { scale: 2, useCORS: true }).then((canvas) => {
-            const imgData = canvas.toDataURL('image/png');
-            const pdf = new jsPDF('l', 'mm', 'a4'); // landscape
-            const pdfWidth = pdf.internal.pageSize.getWidth();
-            const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-            pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-            pdf.save(`${activeTab}_report_${selectedYear}.pdf`);
+        try {
+            const canvas = await html2canvas(input, {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: '#ffffff'
+            });
+
+            const pdf = new jsPDF('l', 'mm', 'a4'); // 297 x 210 mm landscape
+            const pageW = pdf.internal.pageSize.getWidth();
+            const pageH = pdf.internal.pageSize.getHeight();
+            const margin = 12;
+            const contentW = pageW - margin * 2;
+            const headerH = 26;
+            const footerH = 12;
+
+            const reportTitle = getReportTitle();
+            const generatedOn = new Date().toLocaleString();
+            const insightText = activeTab !== 'ai_report' ? getDynamicInsight() : '';
+
+            // Calculate how much vertical space is available on Page 1 (with insight box) vs subsequent pages
+            const insightLines = insightText ? pdf.splitTextToSize(`Executive Summary: ${insightText}`, contentW - 8) : [];
+            const insightBoxH = insightLines.length > 0 ? insightLines.length * 4.2 + 7 : 0;
+
+            const firstPageTopY = margin + headerH + (insightBoxH > 0 ? insightBoxH + 4 : 2);
+            const nextPageTopY = margin + headerH + 2;
+            const firstPageAvailH = pageH - firstPageTopY - footerH;
+            const nextPageAvailH = pageH - nextPageTopY - footerH;
+
+            // Scale factor between canvas pixels and PDF mm width
+            const pxPerMm = canvas.width / contentW;
+
+            const drawPageHeaderAndFooter = (pageNum, totalPages, isFirstPage) => {
+                // Navy Header Banner
+                pdf.setFillColor(27, 68, 113); // #1b4471
+                pdf.roundedRect(margin, margin, contentW, 22, 2, 2, 'F');
+
+                pdf.setTextColor(255, 255, 255);
+                pdf.setFont('helvetica', 'bold');
+                pdf.setFontSize(8.5);
+                pdf.text('PFDA - LUCENA FISH PORT COMPLEX  |  FISHLEDGER ANALYTICS REPORT', margin + 5, margin + 7);
+
+                pdf.setFontSize(13);
+                pdf.text(reportTitle.toUpperCase(), margin + 5, margin + 14.5);
+
+                pdf.setFont('helvetica', 'normal');
+                pdf.setFontSize(8);
+                pdf.text(`Generated: ${generatedOn}`, margin + 5, margin + 19.5);
+
+                // Optional Executive Summary box on Page 1
+                if (isFirstPage && insightBoxH > 0) {
+                    pdf.setFillColor(241, 245, 249);
+                    pdf.setDrawColor(203, 213, 225);
+                    pdf.roundedRect(margin, margin + 24, contentW, insightBoxH, 1.5, 1.5, 'FD');
+                    pdf.setTextColor(30, 41, 59);
+                    pdf.setFont('helvetica', 'normal');
+                    pdf.setFontSize(8.5);
+                    pdf.text(insightLines, margin + 4, margin + 29);
+                }
+
+                // Footer Bar
+                pdf.setDrawColor(203, 213, 225);
+                pdf.line(margin, pageH - footerH + 2, pageW - margin, pageH - footerH + 2);
+                pdf.setTextColor(100, 116, 139);
+                pdf.setFont('helvetica', 'normal');
+                pdf.setFontSize(7.5);
+                pdf.text(
+                    'Department of Agriculture | Philippine Fisheries Development Authority - Lucena Fish Port Complex',
+                    margin,
+                    pageH - 5
+                );
+                pdf.text(`Page ${pageNum} of ${totalPages}`, pageW - margin, pageH - 5, { align: 'right' });
+            };
+
+            // Slice canvas across pages so charts and tables are never cut off
+            const slices = [];
+            let offsetPx = 0;
+            let isFirst = true;
+
+            while (offsetPx < canvas.height) {
+                const availMm = isFirst ? firstPageAvailH : nextPageAvailH;
+                const sliceHeightPx = Math.min(canvas.height - offsetPx, Math.floor(availMm * pxPerMm));
+                slices.push({
+                    offsetPx,
+                    heightPx: sliceHeightPx,
+                    topY: isFirst ? firstPageTopY : nextPageTopY
+                });
+                offsetPx += sliceHeightPx;
+                isFirst = false;
+            }
+
+            slices.forEach((slice, idx) => {
+                if (idx > 0) pdf.addPage();
+                drawPageHeaderAndFooter(idx + 1, slices.length, idx === 0);
+
+                const sliceCanvas = document.createElement('canvas');
+                sliceCanvas.width = canvas.width;
+                sliceCanvas.height = slice.heightPx;
+                const ctx = sliceCanvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+                ctx.drawImage(
+                    canvas,
+                    0,
+                    slice.offsetPx,
+                    canvas.width,
+                    slice.heightPx,
+                    0,
+                    0,
+                    canvas.width,
+                    slice.heightPx
+                );
+
+                const sliceImg = sliceCanvas.toDataURL('image/png');
+                const sliceHeightMm = slice.heightPx / pxPerMm;
+                pdf.addImage(sliceImg, 'PNG', margin, slice.topY, contentW, sliceHeightMm);
+            });
+
+            const safeName = reportTitle.replace(/[^a-zA-Z0-9_-]+/g, '_');
+            pdf.save(`FishLedger_${safeName}.pdf`);
+        } catch (err) {
+            console.error('PDF export error:', err);
+            alert('Failed to export PDF report.');
+        } finally {
             setExporting(false);
-        });
+        }
     };
 
     const handleCompare = () => {
@@ -209,23 +341,6 @@ const Analytics = () => {
                 console.error(err);
                 setLoading(false);
             });
-    };
-
-    const calculateStability = (data) => {
-        if (!data || data.length < 2) return { status: 'Stable', volatility: 0 };
-        const prices = data.map(d => d.price).filter(p => p !== undefined && p !== null);
-        if (prices.length < 2) return { status: 'Stable', volatility: 0 };
-        
-        const mean = prices.reduce((a, b) => a + b, 0) / prices.length;
-        const variance = prices.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / prices.length;
-        const stdDev = Math.sqrt(variance);
-        const volatility = (stdDev / mean) * 100;
-
-        let status = 'Stable';
-        if (volatility > 15) status = 'Highly Volatile';
-        else if (volatility > 5) status = 'Moderate Fluctuations';
-
-        return { status, volatility: volatility.toFixed(1) };
     };
 
     const renderDataTable = () => {
@@ -256,8 +371,12 @@ const Analytics = () => {
             );
         }
         if (activeTab === 'correlation' && correlationData.length > 0) {
+            const recentCorrelationRows = [...correlationData].slice(-15).reverse();
             return (
                 <div style={{ marginTop: '30px', overflowX: 'auto' }}>
+                    <div style={{ marginBottom: '10px', fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '700' }}>
+                        Pearson Correlation Coefficient (r): <strong style={{ color: 'var(--primary-navy)' }}>{correlationCoefficient}</strong> | Total Data Points Analyzed: <strong>{correlationData.length} days</strong> (Showing 15 Most Recent Market Dates)
+                    </div>
                     <table className="table" style={{ background: '#fff', boxShadow: '0 0 10px rgba(0,0,0,0.1)', width: '100%', minWidth: '600px' }}>
                         <thead style={{ background: '#1b4471', color: '#fff' }}>
                             <tr>
@@ -267,7 +386,7 @@ const Analytics = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            {correlationData.map((row, i) => (
+                            {recentCorrelationRows.map((row, i) => (
                                 <tr key={i}>
                                     <td style={{ fontWeight: 'bold' }}>{row.date}</td>
                                     <td>{row.supply ? row.supply.toLocaleString() : '-'}</td>
@@ -480,10 +599,9 @@ const Analytics = () => {
 
             <div style={{ 
                 display: 'flex', 
-                gap: '10px', 
-                marginBottom: '25px', 
-                overflowX: 'auto', 
-                paddingBottom: '10px'
+                flexWrap: 'wrap',
+                gap: '8px', 
+                marginBottom: '25px'
             }}>
                 {[
                     { id: 'forecast', label: 'Price Trends (Forecast)' }, 
@@ -500,19 +618,19 @@ const Analytics = () => {
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
                         style={{
-                            padding: '10px 20px',
+                            padding: '9px 15px',
                             borderRadius: 'var(--radius-sm)',
                             border: activeTab === tab.id ? '1px solid var(--accent-cyan)' : '1px solid var(--border-industrial)',
-                            background: activeTab === tab.id ? 'rgba(100, 255, 218, 0.1)' : 'transparent',
-                            color: activeTab === tab.id ? 'var(--accent-cyan)' : 'var(--text-muted)',
+                            background: activeTab === tab.id ? 'var(--accent-cyan)' : 'var(--bg-card)',
+                            color: activeTab === tab.id ? '#ffffff' : 'var(--text-muted)',
                             cursor: 'pointer',
                             fontWeight: '800',
                             textTransform: 'uppercase',
-                            fontSize: '0.75rem',
-                            letterSpacing: '1px',
-                            transition: 'all 0.3s ease',
+                            fontSize: '0.72rem',
+                            letterSpacing: '0.6px',
+                            transition: 'all 0.2s ease',
                             whiteSpace: 'nowrap',
-                            boxShadow: activeTab === tab.id ? '0 0 10px rgba(100, 255, 218, 0.2)' : 'none'
+                            boxShadow: activeTab === tab.id ? '0 4px 10px rgba(14, 165, 233, 0.2)' : 'none'
                         }}
                     >
                         {tab.label}
@@ -579,19 +697,19 @@ const Analytics = () => {
                                 ))}
                             </select>
                             {seasonalityForecastData && (
-                                <div style={{ marginTop: '15px', padding: '15px', background: 'rgba(255,255,255,0.02)', borderRadius: '8px', border: '1px solid var(--border-industrial)' }}>
+                                <div style={{ marginTop: '15px', padding: '15px', background: '#f8fafc', borderRadius: '8px', border: '1px solid var(--border-industrial)' }}>
                                     <h4 style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: 'var(--accent-cyan)' }}>{seasonalityForecastData.month_name} Prediction</h4>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px', fontSize: '0.82rem' }}>
                                         <span style={{ color: 'var(--text-muted)' }}>Avg Volume:</span>
                                         <span style={{ fontWeight: 'bold' }}>{seasonalityForecastData.predicted_volume} kg</span>
                                     </div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px', fontSize: '0.82rem' }}>
                                         <span style={{ color: 'var(--text-muted)' }}>Avg Price:</span>
                                         <span style={{ fontWeight: 'bold' }}>₱{seasonalityForecastData.predicted_price}</span>
                                     </div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem' }}>
                                         <span style={{ color: 'var(--text-muted)' }}>Market Status:</span>
-                                        <span style={{ fontWeight: 'bold', color: seasonalityForecastData.abundance_status.includes('High') ? '#19FF5A' : seasonalityForecastData.abundance_status.includes('Low') ? '#FF6B6B' : 'var(--accent-cyan)' }}>{seasonalityForecastData.abundance_status}</span>
+                                        <span style={{ fontWeight: 'bold', color: seasonalityForecastData.abundance_status.includes('High') ? 'var(--success-green)' : seasonalityForecastData.abundance_status.includes('Low') ? 'var(--danger-red)' : 'var(--accent-cyan)' }}>{seasonalityForecastData.abundance_status}</span>
                                     </div>
                                 </div>
                             )}
@@ -629,26 +747,26 @@ const Analytics = () => {
                     )}
 
                     {activeTab === 'comparison' && (
-                        <div style={{ padding: '15px', background: 'var(--bg-main)', borderTop: '1px solid var(--border-industrial)', borderBottom: '1px solid var(--border-industrial)' }}>
-                            <h4 style={{ margin: '0 0 15px 0', fontSize: '0.8rem', fontWeight: '800', color: 'var(--primary-navy)' }}>SPECIES COMPARISON SETTINGS</h4>
+                        <div style={{ marginBottom: '20px', padding: '15px', background: '#f8fafc', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-industrial)' }}>
+                            <h4 style={{ margin: '0 0 15px 0', fontSize: '0.78rem', fontWeight: '800', color: 'var(--primary-navy)' }}>SPECIES COMPARISON SETTINGS</h4>
                             
-                            <div style={{ display: 'flex', gap: '10px', marginBottom: '15px' }}>
-                                <div style={{ flex: 1 }}>
-                                    <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '0.7rem', color: 'var(--text-muted)' }}>SPECIES 1 (BASE)</label>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '15px' }}>
+                                <div>
+                                    <label style={{ display: 'block', marginBottom: '6px', fontWeight: 'bold', fontSize: '0.7rem', color: 'var(--text-muted)' }}>SPECIES 1 (BASE)</label>
                                     <select 
                                         value={compareFish1} 
                                         onChange={(e) => setCompareFish1(e.target.value)}
-                                        style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid var(--border-light)' }}
+                                        style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid var(--border-industrial)' }}
                                     >
                                         {fishes.map(f => <option key={f.id} value={f.id}>{f.fish_name}</option>)}
                                     </select>
                                 </div>
-                                <div style={{ flex: 1 }}>
-                                    <label style={{ display: 'block', marginBottom: '8px', fontWeight: 'bold', fontSize: '0.7rem', color: 'var(--text-muted)' }}>SPECIES 2 (TARGET)</label>
+                                <div>
+                                    <label style={{ display: 'block', marginBottom: '6px', fontWeight: 'bold', fontSize: '0.7rem', color: 'var(--text-muted)' }}>SPECIES 2 (TARGET)</label>
                                     <select 
                                         value={compareFish2} 
                                         onChange={(e) => setCompareFish2(e.target.value)}
-                                        style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid var(--border-light)' }}
+                                        style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid var(--border-industrial)' }}
                                     >
                                         {fishes.map(f => <option key={f.id} value={f.id}>{f.fish_name}</option>)}
                                     </select>
@@ -663,6 +781,22 @@ const Analytics = () => {
                             >
                                 {loading ? 'Loading...' : 'Compare Species Behavior'}
                             </button>
+                        </div>
+                    )}
+
+                    {activeTab === 'suppliers' && (
+                        <div style={{ marginBottom: '20px', padding: '15px', background: '#f8fafc', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-industrial)' }}>
+                            <h4 style={{ margin: '0 0 10px 0', fontSize: '0.78rem', fontWeight: '800', color: 'var(--primary-navy)' }}>SUPPLY SOURCE METRICS</h4>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: '6px' }}>
+                                <span style={{ color: 'var(--text-muted)' }}>Active Grounds:</span>
+                                <span style={{ fontWeight: 'bold' }}>{supplierData.length}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem' }}>
+                                <span style={{ color: 'var(--text-muted)' }}>Total Volume:</span>
+                                <span style={{ fontWeight: 'bold', color: 'var(--accent-cyan)' }}>
+                                    {supplierData.reduce((acc, s) => acc + (Number(s.volume) || 0), 0).toLocaleString()} kg
+                                </span>
+                            </div>
                         </div>
                     )}
 
@@ -715,10 +849,21 @@ const Analytics = () => {
                         </Card>
                         
                         <Card title="Weekly Market Insight Report">
+                            {aiReport && (
+                                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '15px' }}>
+                                    <button 
+                                        onClick={exportPDF} 
+                                        disabled={exporting}
+                                        className="btn-primary" 
+                                    >
+                                        {exporting ? 'Exporting PDF...' : 'Export to PDF'}
+                                    </button>
+                                </div>
+                            )}
                             {aiReport ? (
-                                <div style={{ 
+                                <div id="export-container" style={{ 
                                     padding: '25px', 
-                                    background: 'rgba(255, 255, 255, 0.02)', 
+                                    background: '#f8fafc', 
                                     borderRadius: 'var(--radius-md)',
                                     border: '1px solid var(--border-industrial)',
                                     color: 'var(--text-main)',
@@ -726,10 +871,11 @@ const Analytics = () => {
                                 }}>
                                     <ReactMarkdown
                                         components={{
-                                            h1: ({node, ...props}) => <h1 style={{color: 'var(--accent-cyan)', borderBottom: '1px solid var(--border-industrial)', paddingBottom: '10px'}} {...props} />,
-                                            h2: ({node, ...props}) => <h2 style={{color: '#fff', marginTop: '20px'}} {...props} />,
-                                            ul: ({node, ...props}) => <ul style={{paddingLeft: '20px', color: 'var(--text-muted)'}} {...props} />,
-                                            li: ({node, ...props}) => <li style={{marginBottom: '5px'}} {...props} />
+                                            h1: ({node, children, ...props}) => <h1 style={{color: 'var(--accent-cyan)', borderBottom: '1px solid var(--border-industrial)', paddingBottom: '10px', marginTop: 0}} {...props}>{children}</h1>,
+                                            h2: ({node, children, ...props}) => <h2 style={{color: 'var(--primary-navy)', borderBottom: '1px solid var(--border-industrial)', paddingBottom: '6px', marginTop: '24px', fontSize: '1.15rem'}} {...props}>{children}</h2>,
+                                            h3: ({node, children, ...props}) => <h3 style={{color: 'var(--text-main)', marginTop: '18px', fontSize: '1rem'}} {...props}>{children}</h3>,
+                                            ul: ({node, ...props}) => <ul style={{paddingLeft: '20px', color: 'var(--text-main)'}} {...props} />,
+                                            li: ({node, ...props}) => <li style={{marginBottom: '6px'}} {...props} />
                                         }}
                                     >
                                         {aiReport}
@@ -782,28 +928,29 @@ const Analytics = () => {
                                     <div style={{ position: 'relative', zIndex: 1 }}>
                                         <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px', borderBottom: '2px solid #1b4471', paddingBottom: '10px' }}>
                                             <h2 style={{ color: '#1b4471', margin: 0, fontSize: '1.2rem', fontWeight: 'bold' }}>
-                                                {activeTab === 'top_species' ? `Lucena Fish Port Complex Top 10 Species (in M.T.) - Q${selectedQuarter} ${selectedYear}` : `LFPC Quarterly Statistics of Vessel Arrivals by Numbers @ Year ${selectedYear}`}
+                                                {activeTab === 'top_species' ? `Lucena Fish Port Complex Top 10 Species (kg & M.T.) - Q${selectedQuarter} ${selectedYear}` : `LFPC Quarterly Statistics of Vessel Arrivals by Numbers @ Year ${selectedYear}`}
                                             </h2>
                                         </div>
 
                                         {activeTab === 'top_species' && topSpeciesData.length > 0 && (
-                                            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '20px' }}>
+                                            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '20px', alignItems: 'center' }}>
                                                 <div style={{ height: '350px' }}>
                                                     <ResponsiveContainer>
                                                         <PieChart>
-                                                            <Pie data={topSpeciesData} dataKey="volume" nameKey="local_name" cx="50%" cy="50%" outerRadius={120} label>
+                                                            <Pie data={topSpeciesData} dataKey="volume" nameKey="local_name" cx="50%" cy="50%" outerRadius={isMobile ? 80 : 100} label>
                                                                 {topSpeciesData.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
                                                             </Pie>
-                                                            <Tooltip />
+                                                            <Tooltip formatter={(val) => [`${Number(val).toLocaleString()} kg (${(Number(val) / 1000).toFixed(2)} M.T.)`, 'Supply Volume']} />
                                                         </PieChart>
                                                     </ResponsiveContainer>
                                                 </div>
-                                                <div>
-                                                    <table className="table" style={{ background: '#fff', boxShadow: '0 0 10px rgba(0,0,0,0.1)' }}>
+                                                <div className="table-responsive">
+                                                    <table className="table" style={{ background: '#fff' }}>
                                                         <thead style={{ background: '#1b4471', color: '#fff' }}>
                                                             <tr>
-                                                                <th>Local_Name</th>
-                                                                <th>Volume (M.T.)</th>
+                                                                <th>Species</th>
+                                                                <th>Volume (kg)</th>
+                                                                <th>Metric Tons (M.T.)</th>
                                                                 <th>Avg Price/kg</th>
                                                             </tr>
                                                         </thead>
@@ -811,13 +958,15 @@ const Analytics = () => {
                                                             {topSpeciesData.map((row, i) => (
                                                                 <tr key={i}>
                                                                     <td style={{ fontWeight: 'bold' }}>{row.local_name}</td>
-                                                                    <td>{row.volume.toLocaleString()}</td>
-                                                                    <td>{row.avg_price > 0 ? row.avg_price.toFixed(2) : '0.00'}</td>
+                                                                    <td>{row.volume.toLocaleString()} kg</td>
+                                                                    <td>{(row.volume / 1000).toFixed(2)} M.T.</td>
+                                                                    <td>{row.avg_price > 0 ? `₱${row.avg_price.toFixed(2)}` : '—'}</td>
                                                                 </tr>
                                                             ))}
                                                             <tr style={{ background: '#f1f5f9', fontWeight: 'bold' }}>
                                                                 <td>Grand Total</td>
-                                                                <td>{topSpeciesData.reduce((acc, curr) => acc + curr.volume, 0).toLocaleString()}</td>
+                                                                <td>{topSpeciesData.reduce((acc, curr) => acc + curr.volume, 0).toLocaleString()} kg</td>
+                                                                <td>{(topSpeciesData.reduce((acc, curr) => acc + curr.volume, 0) / 1000).toFixed(2)} M.T.</td>
                                                                 <td></td>
                                                             </tr>
                                                         </tbody>
@@ -910,8 +1059,8 @@ const Analytics = () => {
                                                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} />
                                                 <Tooltip content={<CustomTooltip activeTab={activeTab} />} cursor={{stroke: 'var(--border-industrial)'}} />
                                                 <Legend />
-                                                <Line type="monotone" dataKey={compareData.fish1_name} stroke="#64ffda" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
-                                                <Line type="monotone" dataKey={compareData.fish2_name} stroke="#ff9f43" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
+                                                <Line type="monotone" dataKey={compareData.fish1_name} stroke="#0ea5e9" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
+                                                <Line type="monotone" dataKey={compareData.fish2_name} stroke="#f59e0b" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
                                             </LineChart>
                                         ) : activeTab === 'historical_comparison' && historicalData && historicalData.length > 0 ? (
                                             <LineChart data={historicalData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
@@ -920,8 +1069,8 @@ const Analytics = () => {
                                                 <YAxis tick={{ fontSize: 10, fill: 'var(--text-muted)' }} />
                                                 <Tooltip content={<CustomTooltip activeTab={activeTab} />} cursor={{stroke: 'var(--border-industrial)'}} />
                                                 <Legend />
-                                                <Line type="monotone" dataKey="This Month" stroke="#64ffda" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
-                                                <Line type="monotone" dataKey="Last Month" stroke="#ff9f43" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
+                                                <Line type="monotone" dataKey="This Month" stroke="#0ea5e9" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
+                                                <Line type="monotone" dataKey="Last Month" stroke="#f59e0b" strokeWidth={3} dot={false} activeDot={{ r: 6 }} />
                                             </LineChart>
                                         ) : activeTab === 'suppliers' && supplierData.length > 0 ? (
                                             <BarChart data={supplierData} layout="vertical" margin={{ left: isMobile ? 10 : 50 }}>
