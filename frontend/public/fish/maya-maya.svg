@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fef2f2"/>
+            <stop offset="100%" stop-color="#fff1f2"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#e11d48" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Lutjanus campechanus / Lutjanus malabaricus</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#be123c"/>
+                    <stop offset="48%" stop-color="#f43f5e"/>
+                    <stop offset="85%" stop-color="#fecdd3"/>
+                    <stop offset="100%" stop-color="#ffffff"/>
+                </linearGradient>
+            </defs>
+            <!-- Slightly notched triangular Snapper tail -->
+            <polygon points="462,115 538,74 524,130 538,186 462,145" fill="#e11d48" stroke="#881337" stroke-width="2"/>
+            <!-- Continuous notched dorsal fin -->
+            <polygon points="182,70 205,38 335,46 415,62 428,102 182,82" fill="#e11d48" opacity="0.9" stroke="#881337" stroke-width="2"/>
+            <polygon points="315,184 388,204 415,158 315,172" fill="#fb7185" stroke="#881337" stroke-width="1.8"/>
+            <polygon points="185,180 225,212 242,182" fill="#fb7185" stroke="#881337" stroke-width="1.8"/>
+            <!-- Deep Snapper body with sloped forehead -->
+            <path d="M 75,138 C 115,82 185,54 285,62 C 378,70 438,104 468,130 C 438,156 378,188 285,192 C 185,196 115,184 75,138 Z" fill="url(#bodyGrad)" stroke="#881337" stroke-width="2.5"/>
+            <path d="M 158,86 Q 176,132 154,178" fill="none" stroke="#881337" stroke-width="2.5"/>
+            <polygon points="172,138 232,118 220,156" fill="#fda4af" stroke="#881337" stroke-width="1.5"/>
+            <!-- Bright red-rimmed snapper eye -->
+            <circle cx="122" cy="114" r="10" fill="#fb7185" stroke="#881337" stroke-width="2"/>
+            <circle cx="122" cy="114" r="5" fill="#0f172a"/>
+            <path d="M 75,138 L 108,142" stroke="#881337" stroke-width="2.5" stroke-linecap="round"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Vibrant rose-red to crimson metallic scales</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Sloping forehead profile and triangular snout</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Slightly notched (emarginate) red tail fin</text>
+    </g>
+</svg>

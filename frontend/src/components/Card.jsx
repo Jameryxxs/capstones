@@ -1,6 +1,6 @@
 import React from 'react';
 
-const Card = ({ title, children, style, contentStyle, interactive }) => {
+const Card = ({ title, extra, children, style, contentStyle, interactive }) => {
   return (
     <div 
       className={interactive ? 'interactive-card' : ''}
@@ -29,20 +29,31 @@ const Card = ({ title, children, style, contentStyle, interactive }) => {
         opacity: 0.4
       }}></div>
 
-      {title && (
-        <h3 style={{ 
-          margin: '0 0 20px 0', 
-          fontSize: '0.8rem', 
-          fontWeight: '700', 
-          color: 'var(--text-accent)',
-          textTransform: 'uppercase',
-          letterSpacing: '1.5px',
-          borderLeft: '3px solid var(--accent-cyan)',
-          paddingLeft: '12px',
+      {(title || extra) && (
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '10px',
+          marginBottom: '16px',
           flexShrink: 0
         }}>
-          {title}
-        </h3>
+          {title && (
+            <h3 style={{ 
+              margin: 0, 
+              fontSize: '0.8rem', 
+              fontWeight: '700', 
+              color: 'var(--text-accent)',
+              textTransform: 'uppercase',
+              letterSpacing: '1.5px',
+              borderLeft: '3px solid var(--accent-cyan)',
+              paddingLeft: '12px'
+            }}>
+              {title}
+            </h3>
+          )}
+          {extra && <div>{extra}</div>}
+        </div>
       )}
       <div style={{ width: '100%', flex: 1, minHeight: 0, ...contentStyle }}>
         {children}

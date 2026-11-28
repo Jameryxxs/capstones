@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fdf2f8"/>
+            <stop offset="100%" stop-color="#fefce8"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#db2777" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Nemipterus japonicus</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#db2777"/>
+                    <stop offset="45%" stop-color="#f472b6"/>
+                    <stop offset="78%" stop-color="#fbcfe8"/>
+                    <stop offset="100%" stop-color="#ffffff"/>
+                </linearGradient>
+            </defs>
+            <!-- Forked pink tail with long golden trailing upper filament -->
+            <path d="M 468,130 L 545,74 L 575,58 L 542,88 L 518,130 L 545,184 Z" fill="#f472b6" stroke="#9d174d" stroke-width="2"/>
+            <polygon points="175,80 195,48 415,58 430,98 175,88" fill="#f472b6" opacity="0.85" stroke="#9d174d" stroke-width="1.8"/>
+            <polygon points="295,176 410,186 425,152 295,164" fill="#fbcfe8" stroke="#9d174d" stroke-width="1.5"/>
+            <!-- Pink Bream body -->
+            <path d="M 80,130 C 122,74 235,68 355,82 C 420,90 455,114 475,130 C 455,146 420,170 355,178 C 235,192 122,186 80,130 Z" fill="url(#bodyGrad)" stroke="#9d174d" stroke-width="2.5"/>
+            <!-- Golden-yellow longitudinal Bisugo stripes -->
+            <path d="M 155,112 Q 285,102 448,118" fill="none" stroke="#facc15" stroke-width="3.5"/>
+            <path d="M 155,128 Q 285,122 458,130" fill="none" stroke="#facc15" stroke-width="3.5"/>
+            <path d="M 160,144 Q 285,142 442,140" fill="none" stroke="#fde047" stroke-width="3"/>
+            <path d="M 148,94 Q 166,130 144,166" fill="none" stroke="#9d174d" stroke-width="2.2"/>
+            <polygon points="160,136 220,118 208,150" fill="#fbcfe8" stroke="#9d174d" stroke-width="1.5"/>
+            <circle cx="116" cy="116" r="9.5" fill="#fef08a" stroke="#9d174d" stroke-width="2"/>
+            <circle cx="116" cy="116" r="4.8" fill="#0f172a"/>
+            <path d="M 80,130 L 104,136" stroke="#9d174d" stroke-width="2.2" stroke-linecap="round"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Rose-pink body with golden-yellow horizontal stripes</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Forked pink tail with a trailing yellow top filament</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Smooth pearly-pink scales</text>
+    </g>
+</svg>

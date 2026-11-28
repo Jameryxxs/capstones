@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#e0f2fe"/>
+            <stop offset="100%" stop-color="#f0fdf4"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0284c7" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Sardinella fimbriata</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#0f766e"/>
+                    <stop offset="32%" stop-color="#0284c7"/>
+                    <stop offset="48%" stop-color="#e2e8f0"/>
+                    <stop offset="100%" stop-color="#ffffff"/>
+                </linearGradient>
+            </defs>
+            <polygon points="472,130 542,80 515,130 542,180" fill="#64748b" stroke="#0f172a" stroke-width="2"/>
+            <!-- Single central sardine dorsal fin with dark base spot -->
+            <polygon points="248,88 278,46 318,88" fill="#94a3b8" stroke="#0f172a" stroke-width="1.8"/>
+            <circle cx="255" cy="84" r="4.5" fill="#0f172a"/>
+            <!-- Sardine body -->
+            <path d="M 85,128 C 135,84 245,78 365,92 C 425,100 455,116 476,130 C 455,144 425,162 365,172 C 245,188 135,184 85,128 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+            <!-- Belly keel serrations -->
+            <path d="M 155,172 Q 260,185 375,170" fill="none" stroke="#475569" stroke-width="2.5" stroke-dasharray="4,3"/>
+            <path d="M 148,100 Q 162,130 145,160" fill="none" stroke="#1e293b" stroke-width="2.2"/>
+            <polygon points="158,142 204,132 195,156" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+            <circle cx="116" cy="120" r="9" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+            <circle cx="116" cy="120" r="4.5" fill="#0f172a"/>
+            <path d="M 85,128 L 105,124" stroke="#0f172a" stroke-width="2.2" stroke-linecap="round"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Small, bright silver compressed sardine body</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Single short dorsal fin at center of back</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Sharp keel of belly scales (scutes)</text>
+    </g>
+</svg>

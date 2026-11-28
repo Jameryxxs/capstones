@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#e0f2fe"/>
+            <stop offset="100%" stop-color="#fef9c3"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0284c7" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Selar crumenophthalmus</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#0369a1"/>
+                    <stop offset="42%" stop-color="#38bdf8"/>
+                    <stop offset="52%" stop-color="#facc15"/>
+                    <stop offset="62%" stop-color="#e2e8f0"/>
+                    <stop offset="100%" stop-color="#ffffff"/>
+                </linearGradient>
+            </defs>
+            <polygon points="482,130 552,74 526,130 552,186" fill="#475569" stroke="#0f172a" stroke-width="2"/>
+            <polygon points="188,88 235,52 262,86" fill="#0284c7" opacity="0.85" stroke="#0f172a" stroke-width="1.5"/>
+            <polygon points="282,86 425,84 445,114 282,98" fill="#38bdf8" opacity="0.8" stroke="#0f172a" stroke-width="1.5"/>
+            <polygon points="300,170 428,172 442,146 300,158" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+            <!-- Body -->
+            <path d="M 72,130 C 122,74 245,70 365,88 C 430,98 468,118 488,130 C 468,142 430,162 365,172 C 245,190 122,186 72,130 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+            <!-- Golden yellow mid-lateral band & scutes -->
+            <path d="M 152,128 L 480,130" stroke="#eab308" stroke-width="5.5" opacity="0.85"/>
+            <path d="M 320,130 L 482,130" stroke="#475569" stroke-width="3" stroke-dasharray="5,3"/>
+            <!-- Gill cover & Pectoral fin -->
+            <path d="M 148,96 Q 166,130 144,164" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+            <polygon points="158,136 222,116 210,148" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+            <!-- Characteristic EXTRA LARGE eye ('Matangbaka') -->
+            <circle cx="114" cy="120" r="15.5" fill="#ffffff" stroke="#0f172a" stroke-width="2.5"/>
+            <circle cx="114" cy="120" r="8.2" fill="#0f172a"/>
+            <circle cx="110" cy="116" r="2.5" fill="#ffffff"/>
+            <path d="M 72,130 L 98,138" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Very large round eye ('Matang-baka')</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Broad golden-yellow stripe along middle flank</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Armored bony scutes on rear lateral line</text>
+    </g>
+</svg>

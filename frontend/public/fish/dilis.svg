@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f0f9ff"/>
+            <stop offset="100%" stop-color="#f8fafc"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0284c7" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Stolephorus commersonnii</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#64748b"/>
+                    <stop offset="40%" stop-color="#e2e8f0"/>
+                    <stop offset="55%" stop-color="#38bdf8"/>
+                    <stop offset="100%" stop-color="#ffffff"/>
+                </linearGradient>
+            </defs>
+            <polygon points="462,130 522,92 502,130 522,168" fill="#94a3b8" stroke="#334155" stroke-width="1.8"/>
+            <polygon points="265,100 292,66 325,100" fill="#cbd5e1" stroke="#334155" stroke-width="1.5"/>
+            <polygon points="335,158 385,174 398,152" fill="#cbd5e1" stroke="#334155" stroke-width="1.5"/>
+            <!-- Slender Dilis body with overhanging snout -->
+            <path d="M 92,124 C 135,96 255,94 375,104 C 425,108 452,120 468,130 C 452,140 425,152 375,156 C 255,166 135,162 104,138 L 92,124 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.2"/>
+            <!-- Characteristic bright silver lateral stripe -->
+            <path d="M 152,128 L 460,130" stroke="#0284c7" stroke-width="6" opacity="0.55"/>
+            <path d="M 152,128 L 460,130" stroke="#ffffff" stroke-width="2.5"/>
+            <path d="M 148,106 Q 160,130 146,152" fill="none" stroke="#334155" stroke-width="2"/>
+            <circle cx="118" cy="120" r="7.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.8"/>
+            <circle cx="118" cy="120" r="3.8" fill="#0f172a"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Small, slender translucent-silver body (6–10 cm)</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Bright silver longitudinal stripe along the side</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Rounded overhanging snout with underslung mouth</text>
+    </g>
+</svg>

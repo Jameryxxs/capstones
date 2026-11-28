@@ -453,6 +453,7 @@ const DataEntry = () => {
                                     <th>Vessel / Supplier</th>
                                     <th>Origin</th>
                                     <th>Supply (kg)</th>
+                                    <th>Logged By (Staff)</th>
                                     <th>Date</th>
                                 </tr>
                             </thead>
@@ -473,6 +474,25 @@ const DataEntry = () => {
                                             <td style={{ fontWeight: '800', color: 'var(--success-green)', whiteSpace: 'nowrap' }}>
                                                 +{Number(item.quantity).toLocaleString()} kg
                                             </td>
+                                            <td>
+                                                <div style={{ fontWeight: '700', fontSize: '0.78rem', color: '#0f172a' }}>
+                                                    {item.recorded_by_name || 'Port Staff'}
+                                                </div>
+                                                <span style={{
+                                                    display: 'inline-block',
+                                                    marginTop: '2px',
+                                                    padding: '1px 6px',
+                                                    borderRadius: '4px',
+                                                    fontSize: '0.64rem',
+                                                    fontWeight: '700',
+                                                    textTransform: 'uppercase',
+                                                    background: (item.recorded_by_role || '').toLowerCase() === 'admin' ? '#e0f2fe' : '#f1f5f9',
+                                                    color: (item.recorded_by_role || '').toLowerCase() === 'admin' ? '#0369a1' : '#475569',
+                                                    border: '1px solid #cbd5e1'
+                                                }}>
+                                                    {item.recorded_by_role || 'Staff'}
+                                                </span>
+                                            </td>
                                             <td style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                                                 {item.delivery_date}
                                             </td>
@@ -480,7 +500,7 @@ const DataEntry = () => {
                                     ))
                                 ) : (
                                     <tr>
-                                        <td colSpan={5} style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
+                                        <td colSpan={6} style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
                                             No fish supply deliveries recorded yet.
                                         </td>
                                     </tr>

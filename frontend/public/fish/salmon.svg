@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff1f2"/>
+            <stop offset="100%" stop-color="#f0f9ff"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0284c7" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Elagatis bipinnulata</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#1e3a8a"/>
+                    <stop offset="35%" stop-color="#0284c7"/>
+                    <stop offset="50%" stop-color="#facc15"/>
+                    <stop offset="65%" stop-color="#38bdf8"/>
+                    <stop offset="100%" stop-color="#ffffff"/>
+                </linearGradient>
+            </defs>
+            <polygon points="482,130 558,68 525,130 558,192" fill="#eab308" stroke="#1e293b" stroke-width="2"/>
+            <polygon points="195,88 238,54 268,86" fill="#0284c7" stroke="#0f172a" stroke-width="1.5"/>
+            <polygon points="285,86 435,84 452,114 285,98" fill="#0369a1" stroke="#0f172a" stroke-width="1.5"/>
+            <polygon points="315,168 435,172 448,146 315,156" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+            <!-- Sleek spindle body -->
+            <path d="M 68,130 C 122,76 245,72 365,88 C 430,98 468,118 488,130 C 468,142 430,162 365,172 C 245,188 122,184 68,130 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+            <path d="M 148,96 Q 166,130 144,164" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+            <polygon points="160,136 218,118 206,148" fill="#e2e8f0" stroke="#475569" stroke-width="1.5"/>
+            <circle cx="110" cy="120" r="9" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+            <circle cx="110" cy="120" r="4.5" fill="#0f172a"/>
+            <path d="M 68,130 L 96,136" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Streamlined spindle body with olive-blue upper back</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Two parallel sky-blue stripes enclosing a yellow band</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Deeply forked yellowish tail fin</text>
+    </g>
+</svg>

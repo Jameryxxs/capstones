@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff7ed"/>
+            <stop offset="100%" stop-color="#fef2f2"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#ea580c" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Penaeus monodon / Fenneropenaeus merguiensis</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#ea580c"/>
+                    <stop offset="55%" stop-color="#fb923c"/>
+                    <stop offset="100%" stop-color="#fed7aa"/>
+                </linearGradient>
+            </defs>
+            <!-- Long sweeping prawn antennae -->
+            <path d="M 145,110 Q 260,42 515,62" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round"/>
+            <path d="M 135,122 Q 250,65 485,84" fill="none" stroke="#ea580c" stroke-width="1.8" stroke-linecap="round"/>
+            <!-- Serrated Rostrum & Head Carapace -->
+            <polygon points="82,118 145,102 152,114" fill="#c2410c"/>
+            <path d="M 140,96 L 245,88 L 248,148 L 145,144 Z" fill="url(#bodyGrad)" stroke="#7c2d12" stroke-width="2.5"/>
+            <!-- Curved Segmented Abdomen (6 segments) -->
+            <path d="M 248,88 C 335,84 415,102 458,146 L 425,174 C 388,140 325,138 248,148 Z" fill="url(#bodyGrad)" stroke="#7c2d12" stroke-width="2.5"/>
+            <line x1="285" y1="88" x2="280" y2="146" stroke="#7c2d12" stroke-width="2"/>
+            <line x1="325" y1="92" x2="315" y2="144" stroke="#7c2d12" stroke-width="2"/>
+            <line x1="365" y1="98" x2="350" y2="146" stroke="#7c2d12" stroke-width="2"/>
+            <line x1="402" y1="110" x2="385" y2="152" stroke="#7c2d12" stroke-width="2"/>
+            <line x1="432" y1="126" x2="408" y2="162" stroke="#7c2d12" stroke-width="2"/>
+            <!-- Tail Fan (Telson & Uropods) -->
+            <polygon points="458,146 515,172 475,204 425,174" fill="#c2410c" stroke="#7c2d12" stroke-width="2"/>
+            <!-- Walking Legs & Swimmerets -->
+            <path d="M 175,146 L 155,184 M 198,146 L 182,186 M 222,148 L 210,186 M 272,148 L 268,176 M 305,146 L 302,174 M 338,146 L 336,174" stroke="#9a3412" stroke-width="2.5" stroke-linecap="round"/>
+            <!-- Stalked Eye -->
+            <circle cx="136" cy="112" r="7.5" fill="#0f172a" stroke="#ffffff" stroke-width="1.5"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Segmented curved shell (carapace) with banded tail fan</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Serrated rostrum (head horn) and long sensory antennae</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Translucent grey-green to orange-tinted shell when fresh</text>
+    </g>
+</svg>

@@ -4,7 +4,7 @@ import api from '../api';
 import Card from '../components/Card';
 import {
     LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
-    ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend
+    ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend, ComposedChart
 } from 'recharts';
 import LoadingSpinner from '../components/LoadingSpinner';
 import BulletinBoard from '../components/BulletinBoard';
@@ -36,6 +36,7 @@ const Dashboard = () => {
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const [sufficiencyView, setSufficiencyView] = useState('comparison'); // 'comparison' | 'period'
     const [sufficiencyPeriod, setSufficiencyPeriod] = useState('30d'); // '1d' | '7d' | '30d' | 'all'
+    const [volumeDistView, setVolumeDistView] = useState('species'); // 'species' | 'habitat'
 
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -249,6 +250,21 @@ const Dashboard = () => {
         return null;
     }, [stats.price_trends]);
 
+    const combined7dTrends = useMemo(() => {
+        const mapByDate = {};
+        (stats.price_trends || []).forEach(p => {
+            mapByDate[p.date] = { date: p.date, price: Number(p.price || 0), volume: 0 };
+        });
+        (stats.supply_trends || []).forEach(s => {
+            if (!mapByDate[s.date]) {
+                mapByDate[s.date] = { date: s.date, price: latestAvgPrice || 0, volume: Number(s.volume || 0) };
+            } else {
+                mapByDate[s.date].volume = Number(s.volume || 0);
+            }
+        });
+        return Object.values(mapByDate);
+    }, [stats.price_trends, stats.supply_trends, latestAvgPrice]);
+
     const bestFish = useMemo(() => {
         if (!publicData || !publicData.seasonal_fish || publicData.seasonal_fish.length === 0) return null;
         return publicData.seasonal_fish.find(f => f.trend === 'Decrease') || publicData.seasonal_fish[0];
@@ -340,32 +356,36 @@ const Dashboard = () => {
                 marginBottom: '28px',
                 alignItems: 'stretch'
             }}>
-                {/* KPI 1: Total Species */}
+                {/* KPI 1: Today's Port Landings */}
                 <Card interactive style={{ borderTop: '4px solid var(--accent-cyan)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>REGISTERED SPECIES</p>
-                        <h2 style={{ margin: '8px 0', fontSize: '2.3rem', color: 'var(--text-main)' }}>{stats.total_fish}</h2>
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>TODAY'S LANDED PORT SUPPLY</p>
+                        <h2 style={{ margin: '8px 0', fontSize: '1.9rem', color: 'var(--text-main)' }}>
+                            {(sufficiencyMetrics.currentStockKg / 1000).toFixed(2)} M.T.
+                        </h2>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '700' }}>
-                        <span>{stats.category_breakdown?.saltwater || 0} Saltwater</span>
-                        <span>{stats.category_breakdown?.freshwater || 0} Freshwater</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: '700' }}>
+                        <span>{sufficiencyMetrics.currentStockKg.toLocaleString()} kg unloaded</span>
+                        <span style={{ color: 'var(--success-green)' }}>
+                            {Math.round((sufficiencyMetrics.currentStockKg / 28160) * 100)}% of Daily Target
+                        </span>
                     </div>
                 </Card>
 
-                {/* KPI 2: Port Activity */}
+                {/* KPI 2: Active Market Stalls */}
                 <Card interactive style={{ borderTop: '4px solid var(--success-green)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
                         <div>
-                            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>PORT ACTIVITY</p>
-                            <h2 style={{ margin: '8px 0', fontSize: '1.75rem', color: stats.active_retailers > 20 ? 'var(--success-green)' : stats.active_retailers > 10 ? 'var(--safety-orange)' : 'var(--fail-red)' }}>
-                                {stats.active_retailers > 20 ? 'HIGH ACTIVITY' : stats.active_retailers > 10 ? 'MODERATE' : 'LOW ACTIVITY'}
+                            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>ACTIVE MARKET STALLS</p>
+                            <h2 style={{ margin: '8px 0', fontSize: '1.9rem', color: 'var(--success-green)' }}>
+                                {stats.active_retailers} / 30
                             </h2>
                         </div>
                         <button
                             type="button"
                             onClick={() => navigate('/market-map')}
                             style={{
-                                padding: '8px 12px',
+                                padding: '7px 11px',
                                 background: 'var(--accent-cyan)',
                                 color: '#ffffff',
                                 border: 'none',
@@ -379,21 +399,40 @@ const Dashboard = () => {
                             View Stall Map
                         </button>
                     </div>
-                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: '700' }}>
-                        {stats.active_retailers} / 30 Market Stalls Active
+                    <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.73rem', fontWeight: '700' }}>
+                        {stats.total_fish} Registered Species ({stats.category_breakdown?.saltwater || 0} Salt • {stats.category_breakdown?.freshwater || 0} Fresh)
                     </p>
                 </Card>
 
                 {/* KPI 3: Market Pulse & Price Index */}
                 <Card interactive style={{ borderTop: '4px solid #6366f1', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>AVERAGE MARKET PRICE</p>
-                        <h2 style={{ margin: '8px 0', fontSize: '1.85rem', color: 'var(--accent-cyan)' }}>
-                            {latestAvgPrice ? `₱${Number(latestAvgPrice).toFixed(2)}/kg` : '---'}
-                        </h2>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                        <div>
+                            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>AVERAGE MARKET PRICE</p>
+                            <h2 style={{ margin: '8px 0', fontSize: '1.85rem', color: 'var(--accent-cyan)' }}>
+                                {latestAvgPrice ? `₱${Number(latestAvgPrice).toFixed(2)}/kg` : '---'}
+                            </h2>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/prices')}
+                            style={{
+                                padding: '7px 11px',
+                                background: '#f1f5f9',
+                                color: '#0f172a',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: 'var(--radius-sm)',
+                                fontWeight: '700',
+                                fontSize: '0.68rem',
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                            }}
+                        >
+                            All Prices
+                        </button>
                     </div>
-                    <p style={{ margin: 0, fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-main)' }}>
-                        Trend: <span style={{ color: 'var(--accent-cyan)' }}>{stats.sentiment || 'Stable'}</span>
+                    <p style={{ margin: 0, fontSize: '0.74rem', fontWeight: '700', color: 'var(--text-main)' }}>
+                        Market Trend: <span style={{ color: 'var(--accent-cyan)' }}>{stats.sentiment || 'Stable'}</span>
                     </p>
                 </Card>
 
@@ -435,63 +474,268 @@ const Dashboard = () => {
                 gap: '20px',
                 marginBottom: '28px'
             }}>
-                <Card title={<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>Market Price Index (7-Day Trend) <span title="Average price per kilogram of fish recorded over the past 7 days." style={{ cursor: 'help', fontSize: '0.8rem', color: 'var(--accent-cyan)' }}>(?)</span></div>}>
+                <Card title={<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>7-Day Port Supply (kg) &amp; Retail Price Index (₱/kg) <span title="Daily landed supply volume (bars) vs. prevailing market average price (line) over the past 7 days." style={{ cursor: 'help', fontSize: '0.8rem', color: 'var(--accent-cyan)' }}>(?)</span></div>}>
                     <div style={{ height: isMobile ? '250px' : '300px', width: '100%' }}>
                         <ResponsiveContainer>
-                            <LineChart data={stats.price_trends} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
+                            <ComposedChart data={combined7dTrends} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-industrial)" />
                                 <XAxis dataKey="date" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={{ stroke: 'var(--border-industrial)' }} />
-                                <YAxis tickFormatter={(v) => `₱${v}`} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={{ stroke: 'var(--border-industrial)' }} />
+                                <YAxis yAxisId="left" domain={['auto', 'auto']} tickFormatter={(v) => `₱${v}`} tick={{ fontSize: 11, fill: 'var(--text-muted)' }} axisLine={{ stroke: 'var(--border-industrial)' }} />
+                                <YAxis yAxisId="right" orientation="right" tickFormatter={(v) => `${(v / 1000).toFixed(1)}k`} tick={{ fontSize: 10, fill: 'var(--text-muted)' }} axisLine={{ stroke: 'var(--border-industrial)' }} />
                                 <Tooltip
-                                    formatter={(value) => [`₱${Number(value).toFixed(2)}/kg`, 'Avg Price']}
+                                    formatter={(value, name) => [
+                                        String(name).toLowerCase().includes('price')
+                                            ? `₱${Number(value).toFixed(2)}/kg`
+                                            : `${Number(value).toLocaleString()} kg`,
+                                        name
+                                    ]}
                                     contentStyle={{ background: 'var(--bg-card)', border: '1px solid var(--border-industrial)', color: 'var(--text-main)', borderRadius: '8px' }}
                                 />
-                                <Line type="monotone" dataKey="price" stroke="var(--accent-cyan)" strokeWidth={3} dot={{ r: 4, fill: 'var(--accent-cyan)' }} activeDot={{ r: 6 }} />
-                            </LineChart>
+                                <Legend />
+                                <Bar yAxisId="right" dataKey="volume" name="Daily Landed Supply (kg)" fill="rgba(16, 185, 129, 0.28)" stroke="#10b981" radius={[4, 4, 0, 0]} />
+                                <Line yAxisId="left" type="monotone" dataKey="price" name="Market Avg Price (₱/kg)" stroke="#1e293b" strokeWidth={3} dot={{ r: 4, fill: '#1e293b' }} activeDot={{ r: 6 }} />
+                            </ComposedChart>
                         </ResponsiveContainer>
                     </div>
                 </Card>
 
-                <Card title={<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>Species Volume Distribution <span title="Share of top fish species by volume in the port." style={{ cursor: 'help', fontSize: '0.8rem', color: 'var(--accent-cyan)' }}>(?)</span></div>}>
-                    <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' }}>
-                        <div style={{ height: isMobile ? '210px' : '215px', width: '100%' }}>
-                            <ResponsiveContainer>
-                                <PieChart>
-                                    <Tooltip
-                                        formatter={(value, name, props) => [`${Number(value).toFixed(1)}% (${Number(props.payload.volume || 0).toLocaleString()} kg)`, name]}
-                                        contentStyle={{ background: 'var(--bg-card)', border: '1px solid var(--border-industrial)', color: 'var(--text-main)', borderRadius: 'var(--radius-sm)' }}
-                                    />
-                                    <Pie
-                                        data={stats.top_species_by_volume}
-                                        dataKey="percentage"
-                                        nameKey="name"
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={isMobile ? 45 : 55}
-                                        outerRadius={isMobile ? 75 : 85}
-                                        paddingAngle={4}
-                                    >
-                                        {(stats.top_species_by_volume || []).map((entry, index) => (
-                                            <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                                        ))}
-                                    </Pie>
-                                </PieChart>
-                            </ResponsiveContainer>
-                        </div>
-
-                        {/* Clean Non-Clipping Legend List */}
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '8px', marginTop: '8px', paddingTop: '10px', borderTop: '1px solid var(--border-industrial)' }}>
-                            {(stats.top_species_by_volume || []).map((item, idx) => (
-                                <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.75rem', background: 'var(--secondary-blue)', padding: '5px 10px', borderRadius: '6px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden' }}>
-                                        <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: PIE_COLORS[idx % PIE_COLORS.length], flexShrink: 0 }} />
-                                        <span style={{ fontWeight: '700', color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</span>
-                                    </div>
-                                    <span style={{ fontWeight: '800', color: 'var(--accent-cyan)', marginLeft: '6px' }}>{Number(item.percentage).toFixed(0)}%</span>
+                <Card
+                    title={
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '8px' }}>
+                            <div>
+                                <div style={{ fontSize: '0.92rem', fontWeight: '800', color: 'var(--primary-navy)' }}>
+                                    Species Volume Distribution (30-Day)
                                 </div>
-                            ))}
+                                <div style={{ fontSize: '0.71rem', color: 'var(--text-muted)', fontWeight: '600', marginTop: '1px' }}>
+                                    Share of official port landings across all {stats.volume_distribution_summary?.total_species_count || stats.total_fish || 22} species (100% total)
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', background: 'var(--secondary-blue)', padding: '2px', borderRadius: '6px', border: '1px solid var(--border-industrial)' }}>
+                                {[
+                                    { id: 'species', label: 'Top Species' },
+                                    { id: 'habitat', label: 'By Habitat' }
+                                ].map(tab => (
+                                    <button
+                                        key={tab.id}
+                                        onClick={() => setVolumeDistView(tab.id)}
+                                        style={{
+                                            padding: '4px 9px',
+                                            fontSize: '0.68rem',
+                                            fontWeight: '700',
+                                            borderRadius: '4px',
+                                            border: 'none',
+                                            cursor: 'pointer',
+                                            background: volumeDistView === tab.id ? 'var(--primary-navy)' : 'transparent',
+                                            color: volumeDistView === tab.id ? '#ffffff' : 'var(--text-muted)'
+                                        }}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
-                    </div>
+                    }
+                >
+                    {(() => {
+                        const distList = stats.top_species_by_volume || [];
+                        const summary = stats.volume_distribution_summary || {};
+                        const total30dMt = summary.total_30d_mt ?? Number(((stats.supply_sufficiency?.volume_30d || 0) / 1000).toFixed(2));
+                        const total30dKg = summary.total_30d_kg ?? (stats.supply_sufficiency?.volume_30d || 0);
+                        const top6SharePct = summary.top6_share_pct ?? distList.filter(d => !d.is_others).reduce((acc, d) => acc + Number(d.percentage || 0), 0).toFixed(1);
+                        const topSpecies = distList.find(d => !d.is_others) || distList[0];
+                        const maxSpeciesPct = Math.max(...distList.filter(d => !d.is_others).map(d => Number(d.percentage || 0)), 10);
+
+                        return (
+                            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', gap: '10px' }}>
+                                {/* Top Summary Strip */}
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', background: 'var(--secondary-blue)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-industrial)' }}>
+                                    <div>
+                                        <div style={{ fontSize: '0.63rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase' }}>30-Day Port Total</div>
+                                        <div style={{ fontSize: '0.88rem', fontWeight: '800', color: 'var(--primary-navy)', marginTop: '1px' }}>
+                                            {Number(total30dMt).toLocaleString()} M.T.
+                                        </div>
+                                        <div style={{ fontSize: '0.64rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                                            {Math.round(total30dKg).toLocaleString()} kg
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div style={{ fontSize: '0.63rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Top 6 Share</div>
+                                        <div style={{ fontSize: '0.88rem', fontWeight: '800', color: 'var(--accent-cyan)', marginTop: '1px' }}>
+                                            {top6SharePct}%
+                                        </div>
+                                        <div style={{ fontSize: '0.64rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                                            {summary.top6_volume_mt ? `${summary.top6_volume_mt} M.T.` : 'Primary staples'}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div style={{ fontSize: '0.63rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase' }}>#1 Lead Species</div>
+                                        <div style={{ fontSize: '0.82rem', fontWeight: '800', color: 'var(--text-main)', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={topSpecies?.name || 'N/A'}>
+                                            {topSpecies ? topSpecies.name.split(' (')[0] : 'N/A'}
+                                        </div>
+                                        <div style={{ fontSize: '0.64rem', color: '#059669', fontWeight: '700' }}>
+                                            {topSpecies ? `${Number(topSpecies.percentage).toFixed(1)}% (${topSpecies.volume_mt ?? (topSpecies.volume / 1000).toFixed(1)} M.T.)` : '—'}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {volumeDistView === 'species' ? (
+                                    /* Ranked Horizontal Bar List (#1 to #6 + Others = 100%) */
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                                        {distList.map((item, idx) => {
+                                            const isOthers = Boolean(item.is_others);
+                                            const barColor = isOthers ? '#94a3b8' : PIE_COLORS[idx % PIE_COLORS.length];
+                                            const volMt = item.volume_mt ?? Number(((item.volume || 0) / 1000).toFixed(2));
+                                            // Scale top species bars relative to maxSpeciesPct for clear visual hierarchy; Others uses actual % capped at 100%
+                                            const barWidthPct = isOthers
+                                                ? Math.min(100, Math.max(12, Number(item.percentage || 0)))
+                                                : Math.min(100, Math.max(12, (Number(item.percentage || 0) / (maxSpeciesPct * 1.15)) * 100));
+
+                                            return (
+                                                <div
+                                                    key={item.name || idx}
+                                                    style={{
+                                                        padding: '6px 9px',
+                                                        borderRadius: '6px',
+                                                        background: isOthers ? '#f8fafc' : '#ffffff',
+                                                        border: isOthers ? '1px dashed var(--border-industrial)' : '1px solid var(--border-industrial)'
+                                                    }}
+                                                >
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                                            <span style={{
+                                                                fontSize: '0.66rem',
+                                                                fontWeight: '800',
+                                                                color: isOthers ? '#475569' : '#ffffff',
+                                                                background: isOthers ? '#e2e8f0' : barColor,
+                                                                padding: '1px 6px',
+                                                                borderRadius: '4px',
+                                                                flexShrink: 0
+                                                            }}>
+                                                                {isOthers ? 'REST' : `#${item.rank || idx + 1}`}
+                                                            </span>
+                                                            <span style={{
+                                                                fontSize: '0.78rem',
+                                                                fontWeight: '700',
+                                                                color: 'var(--text-main)',
+                                                                whiteSpace: 'nowrap',
+                                                                overflow: 'hidden',
+                                                                textOverflow: 'ellipsis'
+                                                            }} title={item.name}>
+                                                                {item.name}
+                                                            </span>
+                                                            {!isOthers && item.category && (
+                                                                <span style={{
+                                                                    fontSize: '0.62rem',
+                                                                    fontWeight: '700',
+                                                                    padding: '1px 5px',
+                                                                    borderRadius: '3px',
+                                                                    background: item.category === 'freshwater' ? '#ecfdf5' : '#eff6ff',
+                                                                    color: item.category === 'freshwater' ? '#047857' : '#1d4ed8',
+                                                                    flexShrink: 0
+                                                                }}>
+                                                                    {item.category === 'freshwater' ? 'Fresh' : 'Salt'}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexShrink: 0 }}>
+                                                            <span style={{ fontSize: '0.72rem', fontWeight: '600', color: 'var(--text-muted)' }}>
+                                                                {volMt.toLocaleString()} M.T.
+                                                            </span>
+                                                            <span style={{ fontSize: '0.78rem', fontWeight: '800', color: isOthers ? '#475569' : 'var(--primary-navy)', minWidth: '40px', textAlign: 'right' }}>
+                                                                {Number(item.percentage).toFixed(1)}%
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div style={{ width: '100%', height: '5px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                                                        <div style={{ width: `${barWidthPct}%`, height: '100%', background: barColor, borderRadius: '999px' }} />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    /* By Habitat (Saltwater vs. Freshwater Volume Breakdown) */
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '4px 0' }}>
+                                        {/* Stacked Proportion Bar */}
+                                        <div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '5px' }}>
+                                                <span>30-Day Port Volume Split by Habitat</span>
+                                                <span>100.0% ({Number(total30dMt).toLocaleString()} M.T.)</span>
+                                            </div>
+                                            <div style={{ display: 'flex', width: '100%', height: '12px', borderRadius: '999px', overflow: 'hidden', background: '#e2e8f0' }}>
+                                                {(summary.habitat_breakdown || []).map((hab) => (
+                                                    <div
+                                                        key={hab.category}
+                                                        title={`${hab.label}: ${hab.volume_mt} M.T. (${hab.percentage}%)`}
+                                                        style={{
+                                                            width: `${hab.percentage}%`,
+                                                            height: '100%',
+                                                            background: hab.category === 'saltwater' ? '#0284c7' : '#10b981'
+                                                        }}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        {(summary.habitat_breakdown || []).map((hab) => {
+                                            const isSalt = hab.category === 'saltwater';
+                                            const color = isSalt ? '#0284c7' : '#10b981';
+                                            const avgPerSpeciesMt = hab.species_count > 0 ? (hab.volume_mt / hab.species_count).toFixed(2) : '0.00';
+
+                                            return (
+                                                <div
+                                                    key={hab.category}
+                                                    style={{
+                                                        padding: '10px 12px',
+                                                        borderRadius: '6px',
+                                                        border: '1px solid var(--border-industrial)',
+                                                        borderLeft: `4px solid ${color}`,
+                                                        background: '#ffffff'
+                                                    }}
+                                                >
+                                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                                                        <div>
+                                                            <div style={{ fontSize: '0.84rem', fontWeight: '800', color: 'var(--primary-navy)' }}>
+                                                                {hab.label}
+                                                            </div>
+                                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                                                                {hab.species_count} Monitored Species • Avg {avgPerSpeciesMt} M.T. / species
+                                                            </div>
+                                                        </div>
+                                                        <div style={{ textAlign: 'right' }}>
+                                                            <div style={{ fontSize: '0.96rem', fontWeight: '800', color }}>
+                                                                {Number(hab.percentage).toFixed(1)}%
+                                                            </div>
+                                                            <div style={{ fontSize: '0.72rem', fontWeight: '700', color: 'var(--text-main)' }}>
+                                                                {Number(hab.volume_mt).toLocaleString()} M.T. ({Math.round(hab.volume_kg).toLocaleString()} kg)
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+
+                                {/* Footer Accounting Line */}
+                                <div style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    paddingTop: '8px',
+                                    borderTop: '1px solid var(--border-industrial)',
+                                    fontSize: '0.72rem',
+                                    fontWeight: '700',
+                                    color: 'var(--text-muted)'
+                                }}>
+                                    <span>Total 30-Day Official Landings ({summary.total_species_count || stats.total_fish || 22} Species)</span>
+                                    <span style={{ color: 'var(--primary-navy)', fontWeight: '800' }}>
+                                        {Number(total30dMt).toLocaleString()} M.T. • 100.0%
+                                    </span>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </Card>
             </div>
 
@@ -879,14 +1123,16 @@ const Dashboard = () => {
                         </div>
                     </Card>
 
-                    <Card title="TOP SUPPLYING MUNICIPALITIES">
+                    <Card title="TOP SUPPLYING MUNICIPALITIES (THIS MONTH)">
                         <div className="table-responsive" style={{ border: 'none', maxHeight: '380px', overflowY: 'auto' }}>
                             <table className="table" style={{ minWidth: '100%' }}>
                                 <thead>
                                     <tr>
                                         <th>Rank</th>
-                                        <th>Municipality</th>
+                                        <th>Fishing Ground / Municipality</th>
                                         <th>Volume (kg)</th>
+                                        <th>Metric Tons</th>
+                                        <th>Share</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -895,6 +1141,100 @@ const Dashboard = () => {
                                             <td style={{ fontWeight: 'bold', color: 'var(--accent-cyan)' }}>#{index + 1}</td>
                                             <td style={{ fontWeight: '600' }}>{supplier.location}</td>
                                             <td>{Number(supplier.volume).toLocaleString()} kg</td>
+                                            <td style={{ fontWeight: '700' }}>{(Number(supplier.volume) / 1000).toFixed(2)} M.T.</td>
+                                            <td style={{ color: '#0369a1', fontWeight: '700' }}>
+                                                {supplier.share_pct !== undefined ? `${supplier.share_pct}%` : '—'}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </Card>
+                </div>
+            )}
+
+            {/* =====================================================================
+                TIER 7: PREVAILING SPECIES RETAIL PRICES & 7-DAY LANDED VOLUME
+            ===================================================================== */}
+            {stats.species_prices && stats.species_prices.length > 0 && (
+                <div className="animate-fade-in-up" style={{ marginBottom: '30px' }}>
+                    <Card
+                        title="Prevailing Species Retail Prices & 7-Day Landed Volume"
+                        extra={
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/prices')}
+                                    style={{
+                                        padding: '5px 10px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '700',
+                                        background: '#f8fafc',
+                                        color: '#0f172a',
+                                        border: '1px solid #cbd5e1',
+                                        borderRadius: '4px',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    Compare All Stall Offers
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate('/analytics')}
+                                    style={{
+                                        padding: '5px 10px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '700',
+                                        background: '#1e293b',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        borderRadius: '4px',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    AI 7-Day Forecast
+                                </button>
+                            </div>
+                        }
+                    >
+                        <div className="table-responsive" style={{ maxHeight: '340px', overflowY: 'auto', border: 'none' }}>
+                            <table className="table" style={{ minWidth: '100%', fontSize: '0.82rem' }}>
+                                <thead style={{ background: '#f8fafc' }}>
+                                    <tr>
+                                        <th>Species</th>
+                                        <th>Category</th>
+                                        <th>7-Day Landed Volume</th>
+                                        <th>Lowest Stall Price</th>
+                                        <th>Prevailing Avg Price</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {stats.species_prices.slice(0, 12).map((sp, idx) => (
+                                        <tr key={sp.id || idx}>
+                                            <td style={{ fontWeight: '700', color: '#0f172a' }}>{sp.name}</td>
+                                            <td>
+                                                <span style={{
+                                                    fontSize: '0.7rem',
+                                                    fontWeight: '600',
+                                                    padding: '2px 7px',
+                                                    borderRadius: '4px',
+                                                    textTransform: 'capitalize',
+                                                    background: (sp.category || '').toLowerCase() === 'freshwater' ? '#e0f2fe' : '#f1f5f9',
+                                                    color: (sp.category || '').toLowerCase() === 'freshwater' ? '#0369a1' : '#475569'
+                                                }}>
+                                                    {sp.category}
+                                                </span>
+                                            </td>
+                                            <td style={{ fontWeight: '600' }}>
+                                                {sp.supply_7d_kg ? `${Number(sp.supply_7d_kg).toLocaleString()} kg` : '—'}
+                                            </td>
+                                            <td style={{ color: '#15803d', fontWeight: '700' }}>
+                                                {sp.lowest_price ? `₱${Number(sp.lowest_price).toFixed(2)}/kg` : '—'}
+                                            </td>
+                                            <td style={{ fontWeight: '800', color: '#0369a1' }}>
+                                                ₱{Number(sp.price || 0).toFixed(2)}/kg
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>

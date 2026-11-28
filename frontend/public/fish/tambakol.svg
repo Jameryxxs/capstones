@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#eff6ff"/>
+            <stop offset="100%" stop-color="#fefce8"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+    
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#1d4ed8" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Thunnus albacares</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="228" x2="550" y2="228" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="222" x2="70" y2="234" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="222" x2="550" y2="234" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Fish Illustration -->
+    
+            <defs>
+                <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#1e3a8a"/>
+                    <stop offset="40%" stop-color="#1d4ed8"/>
+                    <stop offset="56%" stop-color="#eab308"/>
+                    <stop offset="64%" stop-color="#cbd5e1"/>
+                    <stop offset="100%" stop-color="#f8fafc"/>
+                </linearGradient>
+            </defs>
+            <!-- Crescent-moon tuna caudal fin -->
+            <path d="M 485,130 L 558,64 Q 525,130 558,196 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+            <!-- First dorsal & bright yellow sickle-shaped 2nd dorsal + anal fins -->
+            <polygon points="185,78 235,46 275,78" fill="#1e40af" stroke="#0f172a" stroke-width="1.8"/>
+            <path d="M 295,78 Q 335,25 360,32 Q 345,68 335,84 Z" fill="#facc15" stroke="#ca8a04" stroke-width="2"/>
+            <path d="M 310,180 Q 345,228 370,222 Q 355,190 345,174 Z" fill="#facc15" stroke="#ca8a04" stroke-width="2"/>
+            <!-- Bright yellow tuna finlets -->
+            <polygon points="365,86 373,75 379,89" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <polygon points="392,94 400,83 406,97" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <polygon points="419,102 427,91 433,105" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <polygon points="446,112 454,101 460,115" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <polygon points="375,170 383,181 389,167" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <polygon points="402,162 410,173 416,159" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <polygon points="429,154 437,165 443,151" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <polygon points="454,145 462,156 468,142" fill="#facc15" stroke="#ca8a04" stroke-width="1"/>
+            <!-- Robust muscular Tuna torpedo body -->
+            <path d="M 65,130 C 122,64 242,58 355,82 C 425,98 468,118 492,130 C 468,142 425,162 355,178 C 242,202 122,196 65,130 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+            <!-- Long sweeping pectoral fin -->
+            <path d="M 162,132 Q 235,105 275,124 Q 225,145 162,144 Z" fill="#1e3a8a" stroke="#0f172a" stroke-width="1.8"/>
+            <!-- Gill cover, Eye & Mouth -->
+            <path d="M 148,88 Q 168,130 145,172" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+            <circle cx="110" cy="118" r="9.5" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>
+            <circle cx="110" cy="118" r="4.8" fill="#0f172a"/>
+            <path d="M 65,130 L 98,136" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+        
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="111" y="248" text-anchor="middle">1. Muscular torpedo body with metallic dark-blue back</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Bright yellow second dorsal & anal fins</text>
+        <rect x="418" y="234" width="182" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="509" y="248" text-anchor="middle">3. Row of bright yellow finlets toward the tail</text>
+    </g>
+</svg>

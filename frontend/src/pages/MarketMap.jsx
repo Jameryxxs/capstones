@@ -27,8 +27,10 @@ const MarketMap = () => {
     const [stallSearch, setStallSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
+    const [priceSort, setPriceSort] = useState('name'); // 'name' | 'price_asc' | 'price_desc'
     const [zoom, setZoom] = useState(1);
     const [selectedStall, setSelectedStall] = useState(null);
+    const [highlightedFish, setHighlightedFish] = useState(null);
     const [hoveredStall, setHoveredStall] = useState(null);
     const role = getUserRole();
 
@@ -50,7 +52,6 @@ const MarketMap = () => {
             }
         });
 
-        // Place any retailers with custom/non-standard stall numbers into remaining open slots
         for (let i = 1; i <= totalStalls && unassigned.length > 0; i++) {
             const stallId = `F${i.toString().padStart(2, '0')}`;
             if (!slotMap.has(stallId)) {
@@ -219,6 +220,87 @@ const MarketMap = () => {
         return { activeCount, totalStalls: retailers.length || 30, leadProduct };
     }, [retailers]);
 
+    // Compute the lowest available retail price for every fish species across all active stalls
+    const lowestPricesBySpecies = useMemo(() => {
+        const speciesMap = new Map();
+
+        retailers.forEach(stall => {
+            if (stall.status === 'inactive' || !Array.isArray(stall.inventory)) return;
+
+            stall.inventory.forEach(item => {
+                const priceNum = Number(item.price);
+                const stockNum = Number(item.stock) || 0;
+                if (!item.fish_name || !priceNum || priceNum <= 0 || stockNum <= 0) return;
+
+                const existing = speciesMap.get(item.fish_name);
+                if (!existing) {
+                    speciesMap.set(item.fish_name, {
+                        fish_name: item.fish_name,
+                        category: item.category || 'Saltwater',
+                        lowestPrice: priceNum,
+                        highestPrice: priceNum,
+                        sellerCount: 1,
+                        bestStall: stall,
+                        bestStock: stockNum,
+                        bestUnit: item.unit || 'kg',
+                        bestOrigin: item.origin || 'Local Catch',
+                    });
+                } else {
+                    existing.sellerCount += 1;
+                    if (priceNum > existing.highestPrice) {
+                        existing.highestPrice = priceNum;
+                    }
+                    if (
+                        priceNum < existing.lowestPrice ||
+                        (priceNum === existing.lowestPrice && stockNum > existing.bestStock)
+                    ) {
+                        existing.lowestPrice = priceNum;
+                        existing.bestStall = stall;
+                        existing.bestStock = stockNum;
+                        existing.bestUnit = item.unit || 'kg';
+                        existing.bestOrigin = item.origin || 'Local Catch';
+                    }
+                }
+            });
+        });
+
+        let list = Array.from(speciesMap.values());
+
+        if (categoryFilter !== 'all') {
+            list = list.filter(
+                entry => (entry.category || '').toLowerCase() === categoryFilter.toLowerCase()
+            );
+        }
+        if (searchTerm.trim() !== '') {
+            const q = searchTerm.toLowerCase();
+            list = list.filter(
+                entry =>
+                    entry.fish_name.toLowerCase().includes(q) ||
+                    entry.bestStall.business_name.toLowerCase().includes(q) ||
+                    entry.bestStall.id.toLowerCase().includes(q)
+            );
+        }
+
+        if (priceSort === 'price_asc') {
+            list.sort((a, b) => a.lowestPrice - b.lowestPrice);
+        } else if (priceSort === 'price_desc') {
+            list.sort((a, b) => b.lowestPrice - a.lowestPrice);
+        } else {
+            list.sort((a, b) => a.fish_name.localeCompare(b.fish_name));
+        }
+
+        return list;
+    }, [retailers, categoryFilter, searchTerm, priceSort]);
+
+    // Quick lookup of lowest price per species to badge items inside a selected stall
+    const lowestPriceLookup = useMemo(() => {
+        const lookup = {};
+        lowestPricesBySpecies.forEach(entry => {
+            lookup[entry.fish_name] = entry.lowestPrice;
+        });
+        return lookup;
+    }, [lowestPricesBySpecies]);
+
     const getStatusColor = (status, isHighlighted) => {
         if (isHighlighted) return 'var(--accent-cyan)';
         switch (status) {
@@ -234,6 +316,12 @@ const MarketMap = () => {
         setStatusFilter(prev => (prev === targetStatus ? 'all' : targetStatus));
     };
 
+    const handleSelectSpeciesLowestStall = (entry) => {
+        if (!entry || !entry.bestStall) return;
+        setHighlightedFish(entry.fish_name);
+        setSelectedStall(entry.bestStall);
+    };
+
     if (loading) return <LoadingSpinner />;
 
     return (
@@ -242,7 +330,7 @@ const MarketMap = () => {
             {/* SEARCH & FILTER SECTION */}
             <div className="map-search-section">
                 <div>
-                    <label style={{ fontSize: '0.7rem', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>PRODUCT / VENDOR SEARCH</label>
+                    <label style={{ fontSize: '0.7rem', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>PRODUCT / VENDOR SEARCH</label>
                     <div style={{ position: 'relative' }}>
                         <input 
                             type="text" 
@@ -254,7 +342,7 @@ const MarketMap = () => {
                     </div>
                 </div>
                 <div>
-                    <label style={{ fontSize: '0.7rem', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>STALL LOCATOR</label>
+                    <label style={{ fontSize: '0.7rem', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>STALL LOCATOR</label>
                     <input 
                         type="text" 
                         placeholder="Enter Stall # (e.g. F01)" 
@@ -264,7 +352,7 @@ const MarketMap = () => {
                     />
                 </div>
                 <div>
-                    <label style={{ fontSize: '0.7rem', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>CATEGORY</label>
+                    <label style={{ fontSize: '0.7rem', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>CATEGORY</label>
                     <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} style={{ fontSize: '0.85rem' }}>
                         <option value="all">All Species</option>
                         <option value="freshwater">Freshwater</option>
@@ -272,7 +360,7 @@ const MarketMap = () => {
                     </select>
                 </div>
                 <div>
-                    <label style={{ fontSize: '0.7rem', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>STALL STATUS</label>
+                    <label style={{ fontSize: '0.7rem', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '5px', display: 'block' }}>STALL STATUS</label>
                     <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} style={{ fontSize: '0.85rem' }}>
                         <option value="all">All Statuses (30)</option>
                         <option value="available">Available ({statusCounts.available})</option>
@@ -285,11 +373,14 @@ const MarketMap = () => {
                     {myStallObj && (
                         <button
                             type="button"
-                            onClick={() => setSelectedStall(myStallObj)}
+                            onClick={() => {
+                                setHighlightedFish(null);
+                                setSelectedStall(myStallObj);
+                            }}
                             style={{
-                                padding: '12px 16px',
+                                padding: '10px 14px',
                                 fontSize: '0.75rem',
-                                fontWeight: '800',
+                                fontWeight: '700',
                                 background: 'var(--primary-navy)',
                                 color: '#fff',
                                 border: '1px solid var(--accent-cyan)',
@@ -298,14 +389,19 @@ const MarketMap = () => {
                                 whiteSpace: 'nowrap'
                             }}
                         >
-                            ★ MY STALL ({myStallObj.id})
+                            My Stall ({myStallObj.id})
                         </button>
                     )}
                     <button 
                         className="btn-primary clear-filters-btn" 
-                        onClick={() => { setSearchTerm(''); setStallSearch(''); setCategoryFilter('all'); setStatusFilter('all'); }}
+                        onClick={() => {
+                            setSearchTerm('');
+                            setStallSearch('');
+                            setCategoryFilter('all');
+                            setStatusFilter('all');
+                        }}
                     >
-                        CLEAR FILTERS
+                        Reset Filters
                     </button>
                 </div>
             </div>
@@ -316,11 +412,11 @@ const MarketMap = () => {
                 <div className="map-view-card">
                     <div className="map-card-header">
                         <div>
-                            <h3 style={{ margin: 0, fontSize: '0.9rem', color: 'var(--primary-navy)', fontWeight: '800' }}>
-                                CENTRAL FISH PORT MAP // <span style={{ color: 'var(--accent-cyan)' }}>LUCENA CITY</span>
+                            <h3 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--primary-navy)', fontWeight: '800' }}>
+                                Lucena Fish Port Market Hall — Stall Floor Plan
                             </h3>
                             <span className="map-subtitle">
-                                INTERACTIVE STALL LOCATOR & PRODUCT MONITORING SYSTEM — CLICK LEGEND TO FILTER
+                                Click any stall unit on the floor plan or select a fish species on the right to locate the stall
                             </span>
                         </div>
                         <div className="map-legend">
@@ -331,7 +427,7 @@ const MarketMap = () => {
                                 title="Filter by Available stalls"
                             >
                                 <span style={{ width: '10px', height: '10px', background: '#22c55e', borderRadius: '2px', display: 'inline-block' }}></span>
-                                AVAILABLE ({statusCounts.available})
+                                Available ({statusCounts.available})
                             </button>
                             <button
                                 type="button"
@@ -340,7 +436,7 @@ const MarketMap = () => {
                                 title="Filter by Low Stock stalls"
                             >
                                 <span style={{ width: '10px', height: '10px', background: '#eab308', borderRadius: '2px', display: 'inline-block' }}></span>
-                                LOW STOCK ({statusCounts.lowStock})
+                                Low Stock ({statusCounts.lowStock})
                             </button>
                             <button
                                 type="button"
@@ -349,7 +445,7 @@ const MarketMap = () => {
                                 title="Filter by Out of Stock stalls"
                             >
                                 <span style={{ width: '10px', height: '10px', background: '#ef4444', borderRadius: '2px', display: 'inline-block' }}></span>
-                                OUT STOCK ({statusCounts.outOfStock})
+                                Out of Stock ({statusCounts.outOfStock})
                             </button>
                             <button
                                 type="button"
@@ -358,16 +454,8 @@ const MarketMap = () => {
                                 title="Filter by Vacant / Closed stalls"
                             >
                                 <span style={{ width: '10px', height: '10px', background: '#64748b', borderRadius: '2px', display: 'inline-block' }}></span>
-                                VACANT ({statusCounts.inactive})
+                                Vacant ({statusCounts.inactive})
                             </button>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 8px' }}>
-                                <span style={{ width: '10px', height: '10px', background: '#f1f5f9', border: '1px solid #cbd5e1', display: 'inline-block' }}></span>
-                                WALKWAY
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 8px' }}>
-                                <span style={{ width: '10px', height: '10px', background: '#ef4444', border: '2px solid white', display: 'inline-block' }}></span>
-                                EXIT
-                            </div>
                         </div>
                     </div>
 
@@ -384,68 +472,68 @@ const MarketMap = () => {
                                 transform: `scale(${zoom})`,
                                 transformOrigin: 'center top'
                             }}>
-                                <svg viewBox="0 0 1000 600" className="map-svg-element">
+                                <svg viewBox="0 0 1000 580" className="map-svg-element">
                                     {/* OUTER WALLS */}
-                                    <rect x="0" y="0" width="1000" height="600" fill="#f8fafc" />
-                                    <rect x="30" y="30" width="940" height="540" fill="none" stroke="#1e293b" strokeWidth="8" rx="4" />
-                                    
-                                    <rect x="40" y="40" width="920" height="520" fill="#cbd5e1" rx="2" /> 
+                                    <rect x="0" y="0" width="1000" height="580" fill="#f8fafc" />
+                                    <rect x="24" y="24" width="952" height="532" fill="none" stroke="#1e293b" strokeWidth="6" rx="6" />
+                                    <rect x="30" y="30" width="940" height="520" fill="#cbd5e1" rx="4" />
 
                                     {/* GRID LINES */}
                                     <defs>
                                         <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
-                                            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="1"/>
+                                            <path d="M 50 0 L 0 0 0 50" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1"/>
                                         </pattern>
                                         <filter id="shadow">
-                                            <feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.2"/>
+                                            <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodOpacity="0.18"/>
                                         </filter>
                                     </defs>
-                                    <rect x="40" y="40" width="920" height="520" fill="url(#grid)" />
+                                    <rect x="30" y="30" width="940" height="520" fill="url(#grid)" />
 
-                                    {/* AISLES (Centered Gaps) */}
-                                    <rect x="310" y="40" width="60" height="520" fill="#f1f5f9" /> 
-                                    <rect x="630" y="40" width="60" height="520" fill="#f1f5f9" /> 
-                                    <rect x="40" y="260" width="920" height="80" fill="#f1f5f9" /> 
+                                    {/* VERTICAL & HORIZONTAL WALKWAYS */}
+                                    <rect x="315" y="30" width="55" height="465" fill="#f1f5f9" />
+                                    <rect x="630" y="30" width="55" height="465" fill="#f1f5f9" />
+                                    <rect x="30" y="226" width="940" height="62" fill="#f1f5f9" />
+                                    <text x="500" y="261" textAnchor="middle" fill="#94a3b8" fontSize="10" fontWeight="700" letterSpacing="2">
+                                        MAIN MARKET HALL WALKWAY
+                                    </text>
 
                                     {/* SECTION LABELS */}
-                                    <text x="185" y="65" textAnchor="middle" fill="#64748b" fontSize="12" fontWeight="800" opacity="0.5">SECTION ALPHA</text>
-                                    <text x="500" y="65" textAnchor="middle" fill="#64748b" fontSize="12" fontWeight="800" opacity="0.5">SECTION BRAVO</text>
-                                    <text x="815" y="65" textAnchor="middle" fill="#64748b" fontSize="12" fontWeight="800" opacity="0.5">SECTION CHARLIE</text>
+                                    <text x="175" y="58" textAnchor="middle" fill="#475569" fontSize="11" fontWeight="800">SECTION ALPHA (F01–F10)</text>
+                                    <text x="500" y="58" textAnchor="middle" fill="#475569" fontSize="11" fontWeight="800">SECTION BRAVO (F11–F20)</text>
+                                    <text x="825" y="58" textAnchor="middle" fill="#475569" fontSize="11" fontWeight="800">SECTION CHARLIE (F21–F30)</text>
 
-                                    {/* FACILITIES */}
+                                    {/* ENTRANCES, EXIT & SERVICE FACILITIES (ALL CLEANLY INSIDE BUILDING WALLS) */}
                                     <g>
-                                        {/* Entrance 1 + Door Swing */}
-                                        <rect x="70" y="26" width="80" height="8" fill="white" />
-                                        <path d="M 70 26 Q 30 26 30 66" fill="none" stroke="#1e293b" strokeWidth="2" strokeDasharray="4 2" />
-                                        <text x="110" y="20" textAnchor="middle" fill="#1e293b" fontSize="10" fontWeight="800">ENTRANCE 01</text>
+                                        {/* Entrance 1 */}
+                                        <rect x="70" y="21" width="80" height="8" fill="white" stroke="#1e293b" strokeWidth="1" />
+                                        <text x="110" y="16" textAnchor="middle" fill="#1e293b" fontSize="9.5" fontWeight="800">ENTRANCE 01</text>
 
-                                        {/* Entrance 2 + Door Swing */}
-                                        <rect x="850" y="26" width="80" height="8" fill="white" />
-                                        <path d="M 930 26 Q 970 26 970 66" fill="none" stroke="#1e293b" strokeWidth="2" strokeDasharray="4 2" />
-                                        <text x="890" y="20" textAnchor="middle" fill="#1e293b" fontSize="10" fontWeight="800">ENTRANCE 02</text>
+                                        {/* Entrance 2 */}
+                                        <rect x="850" y="21" width="80" height="8" fill="white" stroke="#1e293b" strokeWidth="1" />
+                                        <text x="890" y="16" textAnchor="middle" fill="#1e293b" fontSize="9.5" fontWeight="800">ENTRANCE 02</text>
 
-                                        {/* Emergency Exit */}
-                                        <rect x="966" y="280" width="8" height="40" fill="#ef4444" />
-                                        <text x="985" y="300" textAnchor="middle" fill="#ef4444" fontSize="8" fontWeight="800" transform="rotate(90, 985, 300)">FIRE EXIT</text>
+                                        {/* Emergency Fire Exit */}
+                                        <rect x="971" y="237" width="7" height="40" fill="#ef4444" />
+                                        <text x="988" y="257" textAnchor="middle" fill="#ef4444" fontSize="8" fontWeight="800" transform="rotate(90, 988, 257)">FIRE EXIT</text>
 
-                                        {/* Bottom Facilities */}
-                                        <rect x="40" y="560" width="180" height="40" fill="#334155" rx="2" />
-                                        <text x="130" y="585" textAnchor="middle" fill="white" fontSize="9" fontWeight="600">ADMIN OFFICE</text>
+                                        {/* Bottom Facilities (Inside South Perimeter Wall y=498..540) */}
+                                        <rect x="42" y="498" width="185" height="42" fill="#334155" rx="4" />
+                                        <text x="134" y="523" textAnchor="middle" fill="white" fontSize="9.5" fontWeight="700">ADMIN OFFICE</text>
 
-                                        <rect x="230" y="560" width="140" height="40" fill="#334155" rx="2" />
-                                        <text x="300" y="585" textAnchor="middle" fill="white" fontSize="9" fontWeight="600">ICE STORAGE</text>
+                                        <rect x="240" y="498" width="155" height="42" fill="#334155" rx="4" />
+                                        <text x="317" y="523" textAnchor="middle" fill="white" fontSize="9.5" fontWeight="700">ICE STORAGE</text>
 
-                                        <rect x="380" y="560" width="100" height="40" fill="#475569" rx="2" />
-                                        <text x="430" y="585" textAnchor="middle" fill="white" fontSize="9" fontWeight="600">RESTROOM</text>
+                                        <rect x="408" y="498" width="120" height="42" fill="#475569" rx="4" />
+                                        <text x="468" y="523" textAnchor="middle" fill="white" fontSize="9.5" fontWeight="700">RESTROOM</text>
 
-                                        <rect x="490" y="560" width="120" height="40" fill="#475569" rx="2" />
-                                        <text x="550" y="585" textAnchor="middle" fill="white" fontSize="9" fontWeight="600">WASTE AREA</text>
+                                        <rect x="540" y="498" width="135" height="42" fill="#475569" rx="4" />
+                                        <text x="607" y="523" textAnchor="middle" fill="white" fontSize="9.5" fontWeight="700">WASTE AREA</text>
 
-                                        <rect x="780" y="560" width="180" height="40" fill="#1e293b" rx="2" />
-                                        <text x="870" y="585" textAnchor="middle" fill="white" fontSize="9" fontWeight="800">LOADING DOCKS</text>
+                                        <rect x="765" y="498" width="193" height="42" fill="#1e293b" rx="4" />
+                                        <text x="861" y="523" textAnchor="middle" fill="white" fontSize="9.5" fontWeight="800">LOADING DOCKS</text>
                                     </g>
 
-                                    {/* STALL BLOCKS */}
+                                    {/* STALL BLOCKS (F01 - F30) */}
                                     {retailers.map((stall, index) => {
                                         const block = Math.floor(index / 10);
                                         const subIndex = index % 10;
@@ -453,17 +541,17 @@ const MarketMap = () => {
                                         const row = Math.floor(subIndex / 5);
 
                                         const stallWidth = 46;
-                                        const stallHeight = 74;
+                                        const stallHeight = 128;
                                         const colSpacing = 52;
 
-                                        let xOffset = 60 + (block * 320) + (col * colSpacing);
-                                        let yOffset = 80 + (row * 90);
-                                        if (row === 1) yOffset += 200;
+                                        const xOffset = 52 + (block * 320) + (col * colSpacing);
+                                        const yOffset = row === 0 ? 78 : 312;
 
                                         const isMatched = filteredStalls.some(fs => fs.id === stall.id);
                                         const isHighlighted = hasActiveFilter && isMatched;
                                         const isDimmed = hasActiveFilter && !isMatched;
                                         const isSelected = selectedStall?.id === stall.id;
+                                        const isHovered = hoveredStall?.id === stall.id;
                                         const isOwnStall = checkIsMyStall(stall);
                                         const itemCount = stall.inventory ? stall.inventory.length : 0;
 
@@ -475,7 +563,10 @@ const MarketMap = () => {
                                                     opacity: isDimmed ? 0.25 : 1,
                                                     transition: 'opacity 0.25s ease'
                                                 }}
-                                                onClick={() => setSelectedStall(stall)}
+                                                onClick={() => {
+                                                    setHighlightedFish(null);
+                                                    setSelectedStall(stall);
+                                                }}
                                                 onMouseEnter={() => setHoveredStall(stall)}
                                                 onMouseLeave={() => setHoveredStall(null)}
                                             >
@@ -486,8 +577,8 @@ const MarketMap = () => {
                                                     height={stallHeight} 
                                                     className={isHighlighted ? "map-pulse" : ""}
                                                     fill={getStatusColor(stall.status, isHighlighted)}
-                                                    stroke={isSelected ? '#09090b' : isOwnStall ? '#38bdf8' : 'white'}
-                                                    strokeWidth={isSelected ? '3.5' : isOwnStall ? '2.5' : '1'}
+                                                    stroke={isSelected || isHovered ? '#0f172a' : isOwnStall ? '#38bdf8' : 'white'}
+                                                    strokeWidth={isSelected ? '3.5' : isHovered || isOwnStall ? '2.5' : '1.2'}
                                                     rx="6"
                                                     filter="url(#shadow)"
                                                     style={{ transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
@@ -496,33 +587,33 @@ const MarketMap = () => {
                                                     <g style={{ pointerEvents: 'none' }}>
                                                         <rect
                                                             x={xOffset + 5}
-                                                            y={yOffset + 5}
+                                                            y={yOffset + 7}
                                                             width={stallWidth - 10}
-                                                            height={13}
+                                                            height={14}
                                                             rx="3"
                                                             fill="#0f172a"
                                                         />
                                                         <text
                                                             x={xOffset + stallWidth / 2}
-                                                            y={yOffset + 11.5}
+                                                            y={yOffset + 14}
                                                             textAnchor="middle"
                                                             dominantBaseline="central"
                                                             fill="#38bdf8"
                                                             fontSize="7"
-                                                            fontWeight="900"
+                                                            fontWeight="800"
                                                         >
-                                                            ★ YOU
+                                                            YOU
                                                         </text>
                                                     </g>
                                                 )}
                                                 <text 
-                                                    x={xOffset + stallWidth/2} 
-                                                    y={stall.status !== 'inactive' ? yOffset + 32 : yOffset + stallHeight/2} 
+                                                    x={xOffset + stallWidth / 2} 
+                                                    y={stall.status !== 'inactive' ? yOffset + 52 : yOffset + stallHeight / 2} 
                                                     textAnchor="middle" 
                                                     dominantBaseline="central"
                                                     fill="white" 
-                                                    fontSize="12" 
-                                                    fontWeight="900"
+                                                    fontSize="13" 
+                                                    fontWeight="800"
                                                     style={{ pointerEvents: 'none' }}
                                                 >
                                                     {stall.id}
@@ -530,21 +621,21 @@ const MarketMap = () => {
                                                 {stall.status !== 'inactive' && (
                                                     <g style={{ pointerEvents: 'none' }}>
                                                         <rect
-                                                            x={xOffset + 5}
-                                                            y={yOffset + 49}
-                                                            width={stallWidth - 10}
-                                                            height={16}
+                                                            x={xOffset + 4}
+                                                            y={yOffset + 84}
+                                                            width={stallWidth - 8}
+                                                            height={22}
                                                             rx="4"
                                                             fill="rgba(15, 23, 42, 0.35)"
                                                         />
                                                         <text
                                                             x={xOffset + stallWidth / 2}
-                                                            y={yOffset + 57}
+                                                            y={yOffset + 95}
                                                             textAnchor="middle"
                                                             dominantBaseline="central"
                                                             fill="white"
                                                             fontSize="7.5"
-                                                            fontWeight="800"
+                                                            fontWeight="700"
                                                         >
                                                             {itemCount} {itemCount === 1 ? 'ITEM' : 'ITEMS'}
                                                         </text>
@@ -556,27 +647,28 @@ const MarketMap = () => {
                                 </svg>
                             </div>
                         </div>
+
                         {/* HOVER TOOLTIP */}
                         {hoveredStall && (
                             <div style={{
                                 position: 'absolute',
-                                top: '15px',
+                                top: '12px',
                                 left: '50%',
                                 transform: 'translateX(-50%)',
                                 background: '#1e293b',
                                 color: 'white',
                                 padding: '6px 16px',
-                                borderRadius: '30px',
+                                borderRadius: '20px',
                                 fontSize: '0.75rem',
                                 zIndex: 30,
-                                boxShadow: '0 10px 15px -3px rgba(0,0,0,0.1)',
-                                border: '1px solid rgba(255,255,255,0.1)',
+                                boxShadow: '0 8px 14px rgba(0,0,0,0.12)',
+                                border: '1px solid rgba(255,255,255,0.12)',
                                 whiteSpace: 'nowrap'
                             }}>
-                                <span style={{ fontWeight: '800', marginRight: '8px', color: 'var(--accent-cyan)' }}>{hoveredStall.id}</span>
+                                <span style={{ fontWeight: '800', marginRight: '8px', color: '#38bdf8' }}>{hoveredStall.id}</span>
                                 <span>{hoveredStall.business_name}</span>
                                 {hoveredStall.status !== 'inactive' && (
-                                    <span style={{ marginLeft: '8px', opacity: 0.75 }}>
+                                    <span style={{ marginLeft: '8px', opacity: 0.8 }}>
                                         • {(hoveredStall.inventory || []).length} species
                                     </span>
                                 )}
@@ -585,145 +677,198 @@ const MarketMap = () => {
                     </div>
                 </div>
 
-                {/* INFORMATION PANEL - FULLY SCROLLABLE */}
-                <div className="info-panel-container" style={{ 
-                    display: 'flex', 
-                    flexDirection: 'column', 
-                    height: '100%',
-                    overflow: 'hidden'
-                }}>
+                {/* RIGHT SIDE INFORMATION PANEL */}
+                <div className="info-panel-container">
                     {selectedStall ? (
                         <div style={{ 
                             display: 'flex', 
                             flexDirection: 'column', 
                             height: '100%',
-                            gap: '20px'
+                            gap: '14px'
                         }}>
                             <Card 
-                            title={`STALL LOG // ${selectedStall.id}${isMyStall ? ' (YOUR STALL)' : ''}`} 
-
-                                style={{ flex: 1, minHeight: 0 }}
-                                contentStyle={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}
+                                title={`Stall ${selectedStall.id} Details${isMyStall ? ' (Your Stall)' : ''}`}
+                                extra={
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedStall(null);
+                                            setHighlightedFish(null);
+                                        }}
+                                        style={{
+                                            padding: '5px 10px',
+                                            fontSize: '0.72rem',
+                                            fontWeight: '700',
+                                            color: '#1e293b',
+                                            background: '#f1f5f9',
+                                            border: '1px solid #cbd5e1',
+                                            borderRadius: '6px',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        ← Lowest Prices
+                                    </button>
+                                }
+                                style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+                                contentStyle={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
                             >
-                                <div style={{ overflowY: 'auto', flex: 1, paddingRight: '10px', scrollbarWidth: 'thin' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '15px', marginBottom: '20px' }}>
+                                <div style={{ overflowY: 'auto', flex: 1, paddingRight: '6px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '16px' }}>
                                         <div style={{ 
-                                            width: '50px', 
-                                            height: '50px', 
+                                            width: '48px', 
+                                            height: '48px', 
                                             background: getStatusColor(selectedStall.status, false), 
-                                            borderRadius: '12px',
+                                            borderRadius: '10px',
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
                                             color: 'white',
-                                            fontSize: '1.1rem',
-                                            fontWeight: '800'
+                                            fontSize: '1.05rem',
+                                            fontWeight: '800',
+                                            flexShrink: 0
                                         }}>
                                             {selectedStall.id}
                                         </div>
-                                        <div>
-                                            <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--primary-navy)' }}>{selectedStall.business_name}</h2>
+                                        <div style={{ minWidth: 0 }}>
+                                            <h2 style={{ margin: '0 0 4px 0', fontSize: '1.05rem', color: 'var(--primary-navy)' }}>
+                                                {selectedStall.business_name}
+                                            </h2>
                                             <span style={{ 
                                                 fontSize: '0.65rem', 
-                                                padding: '3px 8px', 
-                                                borderRadius: '20px', 
+                                                padding: '2px 8px', 
+                                                borderRadius: '12px', 
                                                 background: getStatusColor(selectedStall.status, false) + '15',
                                                 color: getStatusColor(selectedStall.status, false),
-                                                fontWeight: 'bold',
+                                                fontWeight: '700',
                                                 textTransform: 'uppercase',
-                                                border: `1px solid ${getStatusColor(selectedStall.status, false)}30`
+                                                border: `1px solid ${getStatusColor(selectedStall.status, false)}35`
                                             }}>
                                                 ● {selectedStall.status.replace('_', ' ')}
                                             </span>
                                         </div>
                                     </div>
 
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '20px', fontSize: '0.8rem' }}>
+                                    <div style={{ 
+                                        display: 'grid', 
+                                        gridTemplateColumns: '1fr 1fr', 
+                                        gap: '12px', 
+                                        marginBottom: '16px', 
+                                        padding: '10px 12px',
+                                        background: '#f8fafc',
+                                        borderRadius: '8px',
+                                        border: '1px solid #e2e8f0',
+                                        fontSize: '0.8rem' 
+                                    }}>
                                         <div>
-                                            <label style={{ fontSize: '0.6rem', color: 'var(--text-muted)', fontWeight: '800', textTransform: 'uppercase' }}>Vendor</label>
-                                            <p style={{ margin: 0, fontWeight: '600' }}>{selectedStall.vendor_name || 'N/A'}</p>
+                                            <label style={{ fontSize: '0.62rem', color: 'var(--text-muted)', fontWeight: '700', textTransform: 'uppercase' }}>Vendor</label>
+                                            <p style={{ margin: '2px 0 0 0', fontWeight: '600', color: '#0f172a' }}>{selectedStall.vendor_name || 'N/A'}</p>
                                         </div>
                                         <div>
-                                            <label style={{ fontSize: '0.6rem', color: 'var(--text-muted)', fontWeight: '800', textTransform: 'uppercase' }}>Contact</label>
-                                            <p style={{ margin: 0, fontWeight: '600' }}>{selectedStall.contact_number}</p>
-                                        </div>
-                                        <div style={{ gridColumn: 'span 2' }}>
-                                            <label style={{ fontSize: '0.6rem', color: 'var(--text-muted)', fontWeight: '800', textTransform: 'uppercase' }}>Last Sync</label>
-                                            <p style={{ margin: 0, color: 'var(--text-muted)' }}>{selectedStall.lastUpdated}</p>
+                                            <label style={{ fontSize: '0.62rem', color: 'var(--text-muted)', fontWeight: '700', textTransform: 'uppercase' }}>Contact</label>
+                                            <p style={{ margin: '2px 0 0 0', fontWeight: '600', color: '#0f172a' }}>{selectedStall.contact_number}</p>
                                         </div>
                                     </div>
 
-                                    <div style={{ borderTop: '1px solid var(--border-industrial)', paddingTop: '15px' }}>
-                                        <h4 style={{ margin: '0 0 15px 0', fontSize: '0.75rem', fontWeight: '800', color: 'var(--text-muted)' }}>
-                                            LIVE PRODUCT AVAILABILITY
-                                        </h4>
+                                    <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                                            <h4 style={{ margin: 0, fontSize: '0.75rem', fontWeight: '700', color: '#475569', textTransform: 'uppercase' }}>
+                                                Stall Fish Inventory ({selectedStall.inventory.length})
+                                            </h4>
+                                            {highlightedFish && (
+                                                <span style={{ fontSize: '0.68rem', color: '#16a34a', fontWeight: '700' }}>
+                                                    Selected: {highlightedFish}
+                                                </span>
+                                            )}
+                                        </div>
 
                                         {selectedStall.inventory.length > 0 ? (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                                                {selectedStall.inventory.map((item, idx) => (
-                                                    <div key={idx} style={{ 
-                                                        padding: '12px', 
-                                                        borderRadius: '12px', 
-                                                        background: '#f8fafc',
-                                                        border: '1px solid #e2e8f0'
-                                                    }}>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                                                            <span style={{ fontWeight: '800', fontSize: '0.85rem' }}>{item.fish_name}</span>
-                                                            <span style={{ color: 'var(--accent-cyan)', fontWeight: '800', fontSize: '0.85rem' }}>
-                                                                {item.price ? `₱${item.price}/kg` : 'Price TBD'}
-                                                            </span>
-                                                        </div>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
-                                                            <span style={{ color: item.stock < 50 ? '#ef4444' : '#22c55e', fontWeight: '800' }}>
-                                                                {item.stock} {item.unit} STOCK
-                                                            </span>
-                                                            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                                                                <span style={{ textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: '600' }}>{item.category}</span>
-                                                                <span style={{ color: 'var(--accent-cyan)', fontWeight: '700', background: 'rgba(14, 165, 233, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
-                                                                    {item.origin_type === 'external' 
-                                                                        ? `SOURCE: ${item.origin || 'LOCAL CATCH'} | TRANSPORT: Truck` 
-                                                                        : `SOURCE: ${item.origin || 'LOCAL CATCH'} | TRANSPORT: Vessel`}
-                                                                </span>
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                {[...selectedStall.inventory]
+                                                    .sort((a, b) => {
+                                                        if (a.fish_name === highlightedFish) return -1;
+                                                        if (b.fish_name === highlightedFish) return 1;
+                                                        return a.fish_name.localeCompare(b.fish_name);
+                                                    })
+                                                    .map((item, idx) => {
+                                                        const isLowestInMarket =
+                                                            item.price &&
+                                                            lowestPriceLookup[item.fish_name] &&
+                                                            Number(item.price) <= lowestPriceLookup[item.fish_name];
+                                                        const isClickedFish = item.fish_name === highlightedFish;
+
+                                                        return (
+                                                            <div
+                                                                key={idx}
+                                                                style={{ 
+                                                                    padding: '10px 12px', 
+                                                                    borderRadius: '8px', 
+                                                                    background: isClickedFish ? '#f0fdf4' : '#f8fafc',
+                                                                    border: isClickedFish
+                                                                        ? '1.5px solid #16a34a'
+                                                                        : '1px solid #e2e8f0'
+                                                                }}
+                                                            >
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px' }}>
+                                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                                        <span style={{ fontWeight: '700', fontSize: '0.85rem', color: '#0f172a' }}>
+                                                                            {item.fish_name}
+                                                                        </span>
+                                                                        {isLowestInMarket && (
+                                                                            <span style={{
+                                                                                fontSize: '0.62rem',
+                                                                                fontWeight: '700',
+                                                                                padding: '1px 6px',
+                                                                                borderRadius: '4px',
+                                                                                background: '#dcfce7',
+                                                                                color: '#15803d',
+                                                                                border: '1px solid #bbf7d0'
+                                                                            }}>
+                                                                                Lowest Price
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                    <span style={{ color: '#0f172a', fontWeight: '800', fontSize: '0.88rem' }}>
+                                                                        {item.price ? `₱${Number(item.price).toFixed(2)}/kg` : 'Price TBD'}
+                                                                    </span>
+                                                                </div>
+                                                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', color: '#64748b' }}>
+                                                                    <span style={{ color: item.stock < 50 ? '#dc2626' : '#16a34a', fontWeight: '700' }}>
+                                                                        {item.stock} {item.unit || 'kg'} available
+                                                                    </span>
+                                                                    <span>
+                                                                        {item.category} • {item.origin || 'Local Catch'}
+                                                                    </span>
+                                                                </div>
+                                                                {item.remarks && (
+                                                                    <div style={{ 
+                                                                        marginTop: '6px', 
+                                                                        fontSize: '0.7rem', 
+                                                                        color: '#64748b', 
+                                                                        fontStyle: 'italic'
+                                                                    }}>
+                                                                        Note: {item.remarks}
+                                                                    </div>
+                                                                )}
                                                             </div>
-                                                        </div>
-                                                        {item.remarks && (
-                                                            <div style={{ 
-                                                                marginTop: '8px', 
-                                                                fontSize: '0.7rem', 
-                                                                color: 'var(--text-muted)', 
-                                                                fontStyle: 'italic',
-                                                                padding: '6px',
-                                                                background: 'rgba(0,0,0,0.03)',
-                                                                borderRadius: '4px',
-                                                                borderLeft: '2px solid var(--accent-cyan)'
-                                                            }}>
-                                                                "{item.remarks}"
-                                                            </div>
-                                                        )}
-                                                        {item.stock < 50 && (
-                                                            <div style={{ height: '3px', background: '#e2e8f0', borderRadius: '2px', marginTop: '10px', overflow: 'hidden' }}>
-                                                                <div style={{ width: `${(item.stock/100)*100}%`, height: '100%', background: '#ef4444' }}></div>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                ))}
+                                                        );
+                                                    })}
                                             </div>
                                         ) : (
-                                            <div style={{ textAlign: 'center', padding: '30px', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
-                                                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>NO INVENTORY LOGGED</p>
+                                            <div style={{ textAlign: 'center', padding: '24px', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                                                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>No active fish inventory logged for this stall.</p>
                                             </div>
                                         )}
                                     </div>
                                 </div>
 
-                                <div style={{ display: 'flex', gap: '10px', marginTop: '20px', flexWrap: 'wrap' }}>
+                                <div style={{ display: 'flex', gap: '8px', marginTop: '14px', flexWrap: 'wrap', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
                                     {selectedStall.status === 'inactive' ? (
                                         <button 
                                             className="btn-claim" 
                                             style={{ flex: 1 }}
                                             onClick={() => navigate('/register', { state: { stall_number: selectedStall.id } })}
                                         >
-                                            CLAIM THIS STALL
+                                            Apply for This Stall
                                         </button>
                                     ) : (
                                         <>
@@ -732,7 +877,7 @@ const MarketMap = () => {
                                                 style={{ flex: 1 }}
                                                 onClick={() => navigate('/prices', { state: { retailer_stall: selectedStall.id, business_name: selectedStall.business_name } })}
                                             >
-                                                VIEW LIVE PRICES
+                                                Compare All Prices
                                             </button>
                                             {isMyStall && (
                                                 <button 
@@ -740,7 +885,7 @@ const MarketMap = () => {
                                                     style={{ flex: 1, backgroundColor: 'var(--primary-navy)' }}
                                                     onClick={() => navigate('/my-products')}
                                                 >
-                                                    MANAGE MY STALL
+                                                    Manage My Stall
                                                 </button>
                                             )}
                                         </>
@@ -750,63 +895,156 @@ const MarketMap = () => {
                                             onClick={() => navigate('/retailers', { state: { editStall: selectedStall.retailer_id || selectedStall.raw_stall_number || selectedStall.id } })}
                                             style={{ 
                                                 flex: 1, 
-                                                padding: '12px', 
+                                                padding: '10px', 
                                                 background: '#1e293b', 
                                                 color: 'white', 
                                                 border: 'none', 
                                                 borderRadius: 'var(--radius-sm)', 
                                                 cursor: 'pointer',
-                                                fontWeight: 'bold',
-                                                fontSize: '0.8rem'
+                                                fontWeight: '700',
+                                                fontSize: '0.78rem'
                                             }}
                                         >
-                                            MANAGE STALL
+                                            Edit Retailer
                                         </button>
                                     )}
                                 </div>
                             </Card>
-
-                            <div style={{ 
-                                background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)', 
-                                padding: '20px', 
-                                borderRadius: 'var(--radius-lg)', 
-                                color: 'white',
-                                boxShadow: 'var(--shadow-command)'
-                            }}>
-                                <h4 style={{ margin: '0 0 12px 0', fontSize: '0.75rem', letterSpacing: '1px', opacity: 0.8 }}>MARKET QUICK STATS</h4>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
-                                    <div>
-                                        <div style={{ fontSize: '0.6rem', opacity: 0.6, textTransform: 'uppercase' }}>Active Stalls</div>
-                                        <div style={{ fontSize: '1.2rem', fontWeight: '800', color: 'var(--accent-cyan)' }}>{quickStats.activeCount}/{quickStats.totalStalls}</div>
-                                    </div>
-                                    <div>
-                                        <div style={{ fontSize: '0.6rem', opacity: 0.6, textTransform: 'uppercase' }}>Lead Product</div>
-                                        <div style={{ fontSize: '1.2rem', fontWeight: '800', color: 'var(--accent-cyan)' }}>{quickStats.leadProduct}</div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
                     ) : (
-                        <div style={{ 
-                            flex: 1, 
-                            display: 'flex', 
-                            flexDirection: 'column',
-                            alignItems: 'center', 
-                            justifyContent: 'center', 
-                            textAlign: 'center',
-                            background: 'var(--bg-card)',
-                            borderRadius: 'var(--radius-lg)',
-                            border: '1px dashed var(--border-industrial)',
-                            padding: '40px',
-                            color: 'var(--text-muted)',
-                            boxShadow: 'var(--shadow-command)'
-                        }}>
-                            <h3 style={{ color: 'var(--primary-navy)', margin: '0 0 10px 0', fontWeight: '800' }}>NO STALL SELECTED</h3>
-                            <p style={{ fontSize: '0.75rem', maxWidth: '240px', margin: '0 auto', lineHeight: '1.5' }}>
-                                SELECT A STALL UNIT FROM THE FLOOR PLAN TO VIEW REAL-TIME INVENTORY AND VENDOR LOGS.
-                            </p>
-                        </div>
+                        /* DEFAULT VIEW WHEN NO STALL IS SELECTED: LOWEST PRICE OF EVERY SPECIES DIRECTORY */
+                        <Card
+                            title="Lowest Price per Species Today"
+                            extra={
+                                <select
+                                    value={priceSort}
+                                    onChange={(e) => setPriceSort(e.target.value)}
+                                    style={{
+                                        padding: '4px 8px',
+                                        fontSize: '0.72rem',
+                                        borderRadius: '6px',
+                                        border: '1px solid #cbd5e1',
+                                        background: '#fff',
+                                        color: '#1e293b',
+                                        fontWeight: '600',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    <option value="name">Sort: A – Z</option>
+                                    <option value="price_asc">Price: Low to High</option>
+                                    <option value="price_desc">Price: High to Low</option>
+                                </select>
+                            }
+                            style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', height: '100%' }}
+                            contentStyle={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
+                        >
+                            <div style={{
+                                padding: '8px 12px',
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '8px',
+                                marginBottom: '12px',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '10px',
+                                fontSize: '0.74rem',
+                                color: '#475569'
+                            }}>
+                                <span>Click any fish below to view the stall selling the lowest price.</span>
+                                <span style={{
+                                    fontWeight: '700',
+                                    color: '#0f172a',
+                                    background: '#e2e8f0',
+                                    padding: '2px 8px',
+                                    borderRadius: '12px',
+                                    whiteSpace: 'nowrap',
+                                    fontSize: '0.68rem'
+                                }}>
+                                    {lowestPricesBySpecies.length} Species
+                                </span>
+                            </div>
+
+                            <div style={{ overflowY: 'auto', flex: 1, paddingRight: '4px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                {lowestPricesBySpecies.length > 0 ? (
+                                    lowestPricesBySpecies.map((entry) => (
+                                        <div
+                                            key={entry.fish_name}
+                                            onClick={() => handleSelectSpeciesLowestStall(entry)}
+                                            onMouseEnter={() => setHoveredStall(entry.bestStall)}
+                                            onMouseLeave={() => setHoveredStall(null)}
+                                            className="lowest-price-species-row"
+                                        >
+                                            <div style={{ minWidth: 0, flex: 1 }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', flexWrap: 'wrap' }}>
+                                                    <span style={{ fontWeight: '700', fontSize: '0.88rem', color: '#0f172a' }}>
+                                                        {entry.fish_name}
+                                                    </span>
+                                                    <span style={{
+                                                        fontSize: '0.62rem',
+                                                        fontWeight: '600',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '4px',
+                                                        background: entry.category === 'Freshwater' ? '#e0f2fe' : '#f1f5f9',
+                                                        color: entry.category === 'Freshwater' ? '#0369a1' : '#475569'
+                                                    }}>
+                                                        {entry.category}
+                                                    </span>
+                                                </div>
+                                                <div style={{ fontSize: '0.74rem', color: '#475569', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                    <span style={{
+                                                        fontWeight: '700',
+                                                        color: '#fff',
+                                                        background: '#1e293b',
+                                                        padding: '1px 6px',
+                                                        borderRadius: '4px',
+                                                        fontSize: '0.68rem'
+                                                    }}>
+                                                        Stall {entry.bestStall.id}
+                                                    </span>
+                                                    <span style={{ fontWeight: '600', color: '#1e293b' }}>
+                                                        {entry.bestStall.business_name}
+                                                    </span>
+                                                    <span style={{ color: '#64748b' }}>
+                                                        • {entry.bestStock} {entry.bestUnit} left
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                                <div style={{ fontSize: '0.95rem', fontWeight: '800', color: '#15803d' }}>
+                                                    ₱{entry.lowestPrice.toFixed(2)}<span style={{ fontSize: '0.7rem', fontWeight: '600', color: '#64748b' }}>/kg</span>
+                                                </div>
+                                                <div style={{ fontSize: '0.66rem', color: '#64748b', marginTop: '2px' }}>
+                                                    {entry.sellerCount > 1 && entry.highestPrice > entry.lowestPrice
+                                                        ? `up to ₱${entry.highestPrice.toFixed(0)} (${entry.sellerCount} stalls)`
+                                                        : 'View stall →'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div style={{ textAlign: 'center', padding: '32px 16px', color: '#64748b', fontSize: '0.8rem' }}>
+                                        No matching fish species found for the current search filter.
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* COMPACT FOOTER SUMMARY */}
+                            <div style={{
+                                marginTop: '12px',
+                                paddingTop: '10px',
+                                borderTop: '1px solid #e2e8f0',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                fontSize: '0.73rem',
+                                color: '#475569'
+                            }}>
+                                <span>Active Stalls: <strong style={{ color: '#0f172a' }}>{quickStats.activeCount}/{quickStats.totalStalls}</strong></span>
+                                <span>Top Volume: <strong style={{ color: '#0f172a' }}>{quickStats.leadProduct}</strong></span>
+                            </div>
+                        </Card>
                     )}
                 </div>
             </div>
@@ -816,29 +1054,26 @@ const MarketMap = () => {
                 .map-page-container {
                     display: flex;
                     flex-direction: column;
-                    min-height: calc(100vh - 120px);
                     padding-bottom: 20px;
                 }
 
                 .map-search-section {
                     background: var(--bg-card);
-                    padding: 15px 25px;
+                    padding: 14px 20px;
                     border-radius: var(--radius-lg);
-                    margin-bottom: 20px;
+                    margin-bottom: 18px;
                     box-shadow: var(--shadow-command);
                     border: 1px solid var(--border-industrial);
                     display: grid;
                     grid-template-columns: 1.4fr 0.9fr 0.9fr 1fr auto;
-                    gap: 16px;
+                    gap: 14px;
                     align-items: end;
                 }
 
                 .market-main-layout {
                     display: grid;
-                    grid-template-columns: 1fr 420px;
-                    gap: 25px;
-                    flex: 1;
-                    min-height: 620px;
+                    grid-template-columns: minmax(0, 1fr) 410px;
+                    gap: 20px;
                     align-items: stretch;
                 }
 
@@ -851,31 +1086,58 @@ const MarketMap = () => {
                     flex-direction: column;
                     overflow: hidden;
                     position: relative;
-                    min-height: 600px;
+                    height: 650px;
+                }
+
+                .info-panel-container {
+                    display: flex;
+                    flex-direction: column;
+                    height: 650px;
+                    overflow: hidden;
+                }
+
+                .lowest-price-species-row {
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 10px 12px;
+                    border-radius: 8px;
+                    background: #ffffff;
+                    border: 1px solid #e2e8f0;
+                    cursor: pointer;
+                    transition: all 0.15s ease;
+                }
+
+                .lowest-price-species-row:hover {
+                    background: #f0fdf4;
+                    border-color: #86efac;
+                    transform: translateY(-1px);
                 }
 
                 .map-card-header {
-                    padding: 15px 20px;
+                    padding: 14px 18px;
                     border-bottom: 1px solid var(--border-industrial);
                     display: flex;
                     justify-content: space-between;
                     align-items: center;
-                    gap: 15px;
+                    gap: 12px;
                     flex-wrap: wrap;
                     background: #f8fafc;
                 }
 
                 .map-subtitle {
-                    font-size: 0.65rem;
+                    font-size: 0.72rem;
                     color: var(--text-muted);
                     display: block;
+                    margin-top: 2px;
                 }
 
                 .map-legend {
                     display: flex;
                     flex-wrap: wrap;
-                    gap: 8px;
-                    font-size: 0.65rem;
+                    gap: 6px;
+                    font-size: 0.68rem;
                     font-weight: 700;
                 }
 
@@ -887,8 +1149,8 @@ const MarketMap = () => {
                     border-radius: 6px;
                     border: 1px solid #cbd5e1;
                     background: white;
-                    font-size: 0.65rem;
-                    font-weight: 800;
+                    font-size: 0.68rem;
+                    font-weight: 700;
                     color: var(--primary-navy);
                     cursor: pointer;
                     transition: all 0.2s ease;
@@ -903,7 +1165,6 @@ const MarketMap = () => {
                     background: var(--primary-navy);
                     color: white;
                     border-color: var(--primary-navy);
-                    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
                 }
 
                 .map-canvas-container {
@@ -911,7 +1172,6 @@ const MarketMap = () => {
                     position: relative;
                     background: #f1f5f9;
                     overflow: hidden;
-                    min-height: 400px;
                     display: flex;
                     align-items: center;
                     justify-content: center;
@@ -919,47 +1179,47 @@ const MarketMap = () => {
 
                 .zoom-controls {
                     position: absolute;
-                    right: 20px;
-                    bottom: 20px;
+                    right: 16px;
+                    bottom: 16px;
                     display: flex;
                     flex-direction: column;
-                    gap: 8px;
+                    gap: 6px;
                     z-index: 20;
                 }
 
                 .zoom-controls button {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 10px;
+                    width: 38px;
+                    height: 38px;
+                    border-radius: 8px;
                     background: white;
                     border: 1px solid #cbd5e1;
-                    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+                    box-shadow: 0 2px 5px rgba(0,0,0,0.06);
                     cursor: pointer;
                     font-weight: 800;
+                    font-size: 0.75rem;
                     color: var(--primary-navy);
                     transition: all 0.2s;
                 }
 
                 .zoom-controls button:hover {
                     background: #f8fafc;
-                    transform: translateY(-1px);
                 }
 
                 .map-scroll-wrapper {
                     width: 100%;
                     height: 100%;
                     overflow: auto;
-                    padding: 24px;
+                    padding: 16px;
                     display: flex;
                     justify-content: center;
-                    align-items: flex-start;
+                    align-items: center;
                     box-sizing: border-box;
                 }
 
                 .map-svg-container {
-                    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                    transition: transform 0.25s ease;
                     width: 100%;
-                    max-width: 1000px;
+                    max-width: 960px;
                     position: relative;
                     margin: 0 auto;
                 }
@@ -967,15 +1227,15 @@ const MarketMap = () => {
                 .map-svg-element {
                     width: 100%;
                     height: auto;
-                    aspect-ratio: 1000 / 600;
+                    aspect-ratio: 1000 / 580;
                     display: block;
-                    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+                    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12);
                     border-radius: 8px;
                     background: white;
                 }
 
                 .clear-filters-btn {
-                    padding: 12px 20px;
+                    padding: 10px 16px;
                     font-size: 0.75rem;
                 }
 
@@ -984,9 +1244,9 @@ const MarketMap = () => {
                 }
 
                 @keyframes pulse-border {
-                    0% { stroke: var(--accent-cyan); stroke-width: 3; filter: brightness(1.2); }
+                    0% { stroke: var(--accent-cyan); stroke-width: 3; filter: brightness(1.15); }
                     50% { stroke: white; stroke-width: 1; filter: brightness(1); }
-                    100% { stroke: var(--accent-cyan); stroke-width: 3; filter: brightness(1.2); }
+                    100% { stroke: var(--accent-cyan); stroke-width: 3; filter: brightness(1.15); }
                 }
 
                 /* RESPONSIVE BREAKPOINTS */
@@ -994,19 +1254,13 @@ const MarketMap = () => {
                     .market-main-layout {
                         grid-template-columns: 1fr;
                         height: auto;
-                        overflow: visible;
-                    }
-                    .map-page-container {
-                        height: auto;
-                        overflow: visible;
                     }
                     .map-view-card {
-                        min-height: 500px;
-                        margin-bottom: 25px;
+                        height: auto;
+                        min-height: 480px;
                     }
                     .info-panel-container {
-                        height: auto !important;
-                        min-height: 450px;
+                        height: 520px;
                     }
                 }
 
@@ -1020,7 +1274,7 @@ const MarketMap = () => {
                     .map-card-header {
                         flex-direction: column;
                         align-items: flex-start;
-                        gap: 15px;
+                        gap: 10px;
                     }
                 }
 
@@ -1032,11 +1286,7 @@ const MarketMap = () => {
                         padding: 10px;
                     }
                     .map-view-card {
-                        height: auto;
-                        min-height: 360px;
-                    }
-                    .map-canvas-container {
-                        min-height: 280px;
+                        min-height: 340px;
                     }
                 }
                 `}
@@ -1046,6 +1296,3 @@ const MarketMap = () => {
 };
 
 export default MarketMap;
-
-
-
