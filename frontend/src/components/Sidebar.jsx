@@ -22,6 +22,9 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
         Supply: () => (
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
         ),
+        SupplyRecords: () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path><rect x="9" y="3" width="6" height="4" rx="1"></rect><line x1="9" y1="12" x2="15" y2="12"></line><line x1="9" y1="16" x2="13" y2="16"></line></svg>
+        ),
         Reports: () => (
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
         ),
@@ -56,6 +59,7 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
         { path: '/data-entry', label: 'Data Entry', icon: <Icons.DataEntry />, roles: ['admin', 'staff'] },
         { path: '/bulletin-management', label: 'Bulletins', icon: <Icons.Bulletin />, roles: ['admin', 'staff'] },
         { path: '/prices', label: 'Fish Prices', icon: <Icons.Prices />, roles: ['admin', 'retailer', 'staff', 'guest', 'supplier'] },
+        { path: '/supply-records', label: 'Daily Supply', icon: <Icons.SupplyRecords />, roles: ['admin', 'retailer', 'staff', 'guest', 'supplier'] },
         { path: '/retailers', label: 'Port Directory', icon: <Icons.Retailers />, roles: ['admin', 'staff', 'guest', 'retailer', 'supplier'] },
         { path: '/supply', label: 'Supply Sources', icon: <Icons.Supply />, roles: ['admin', 'staff'] },
         { path: '/reports', label: 'Reports', icon: <Icons.Reports />, roles: ['admin', 'retailer', 'staff', 'supplier'] },

@@ -215,8 +215,12 @@ export const supplyApi = {
 };
 
 export const deliveryApi = {
-    getAll: () => api.get("deliveries/"),
+    getAll: (params = {}) => api.get("deliveries/", { params }),
+    getDailySummary: (params = {}) => api.get("deliveries/daily-summary/", { params }),
     create: (data) => api.post("deliveries/", data),
+    update: (id, data) => api.patch(`deliveries/${id}/`, data),
+    delete: (id) => api.delete(`deliveries/${id}/`),
+    downloadReport: (params = {}) => api.get("supply-report/", { params, responseType: "blob" }),
 };
 
 export const appointmentSlotApi = {

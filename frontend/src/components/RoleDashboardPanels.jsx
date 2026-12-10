@@ -246,23 +246,42 @@ export const StaffOperationsTop = ({ stats, sufficiencyMetrics, weather, roleDat
                                 {(sufficiencyMetrics.currentStockKg / 1000).toFixed(2)} M.T.
                             </h2>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => navigate('/data-entry')}
-                            style={{
-                                padding: '7px 11px',
-                                background: 'var(--primary-navy)',
-                                color: '#ffffff',
-                                border: 'none',
-                                borderRadius: 'var(--radius-sm)',
-                                fontWeight: '800',
-                                fontSize: '0.68rem',
-                                cursor: 'pointer',
-                                whiteSpace: 'nowrap'
-                            }}
-                        >
-                            + Encode Supply
-                        </button>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', alignItems: 'flex-end' }}>
+                            <button
+                                type="button"
+                                onClick={() => navigate('/data-entry')}
+                                style={{
+                                    padding: '7px 11px',
+                                    background: 'var(--primary-navy)',
+                                    color: '#ffffff',
+                                    border: 'none',
+                                    borderRadius: 'var(--radius-sm)',
+                                    fontWeight: '800',
+                                    fontSize: '0.68rem',
+                                    cursor: 'pointer',
+                                    whiteSpace: 'nowrap'
+                                }}
+                            >
+                                + Encode Supply
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => navigate('/supply-records')}
+                                style={{
+                                    padding: '4px 9px',
+                                    background: '#f1f5f9',
+                                    color: '#0f172a',
+                                    border: '1px solid #cbd5e1',
+                                    borderRadius: 'var(--radius-sm)',
+                                    fontWeight: '700',
+                                    fontSize: '0.65rem',
+                                    cursor: 'pointer',
+                                    whiteSpace: 'nowrap'
+                                }}
+                            >
+                                Daily Records →
+                            </button>
+                        </div>
                     </div>
                     <p style={{ margin: 0, fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: '700' }}>
                         {sufficiencyMetrics.currentStockKg.toLocaleString()} kg logged ({todayDeliveries.length} unloading entries today)

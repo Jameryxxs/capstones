@@ -7,6 +7,7 @@ const Reports = () => {
     const [reports, setReports] = useState([]);
     const [loading, setLoading] = useState(true);
     const [downloading, setDownloading] = useState(false);
+    const [reportCategory, setReportCategory] = useState('prices'); // 'prices' | 'supply'
     const [selectedPeriod, setSelectedPeriod] = useState('daily');
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
 
@@ -64,33 +65,40 @@ const Reports = () => {
             title = 'Annual';
         }
 
+        const isSupply = reportCategory === 'supply';
         const queryParams = new URLSearchParams({
+            report_kind: isSupply ? 'supply' : 'prices',
             period: selectedPeriod,
             start_date,
             end_date,
             title
         }).toString();
 
-        api.get(`bulletin/?${queryParams}`, {
+        const endpoint = isSupply ? `supply-report/?${queryParams}` : `bulletin/?${queryParams}`;
+
+        api.get(endpoint, {
             responseType: 'blob',
         }).then((response) => {
-            const url = window.URL.createObjectURL(new Blob([response.data]));
+            const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
             const link = document.createElement('a');
             link.href = url;
-            const filename = `FishLedger_${title.toUpperCase()}_Bulletin_${end_date}.pdf`;
+            const filename = isSupply
+                ? `FishLedger_${title.toUpperCase()}_Supply_Report_${end_date}.pdf`
+                : `FishLedger_${title.toUpperCase()}_Bulletin_${end_date}.pdf`;
             link.setAttribute('download', filename);
             document.body.appendChild(link);
             link.click();
-            
-            // Save to Document Archive
+            link.remove();
+
+            // Save to Document Archive (Report.report_type choices are daily/weekly/monthly)
             api.post('reports/', {
                 report_name: filename,
-                report_type: selectedPeriod,
+                report_type: selectedPeriod === 'annual' ? 'monthly' : selectedPeriod,
                 summary: queryParams // Save the params so we can regenerate it later
             }).then(() => {
                 // Refresh archive list
                 api.get('reports/').then(res => setReports(res.data));
-            });
+            }).catch(() => {});
 
             setDownloading(false);
         }).catch(err => {
@@ -102,12 +110,19 @@ const Reports = () => {
 
     if (loading) return <LoadingSpinner size="60px" />;
 
-    const periods = [
-        { id: 'daily', label: 'Daily Market Bulletin', desc: "Summary of active prices and latest stall registrations for a specific date." },
-        { id: 'weekly', label: 'Weekly Trend Analysis', desc: "Consolidated average prices and supply volume over a 7-day period." },
-        { id: 'monthly', label: 'Monthly Port Summary', desc: "Comprehensive performance metrics and species distribution for the month." },
-        { id: 'annual', label: 'Annual Statistical Report', desc: "Year-over-year market health and large-scale supply chain analytics." },
-    ];
+    const periods = reportCategory === 'supply'
+        ? [
+            { id: 'daily', label: 'Daily Fish Supply Report', desc: "Total landed volume (kg & M.T.), species breakdown, and individual unloading logs for a specific date." },
+            { id: 'weekly', label: 'Weekly Supply Volume Summary', desc: "7-day day-by-day landed supply totals vs. Lucena daily demand target (28,160 kg/day)." },
+            { id: 'monthly', label: 'Monthly Port Unloading Report', desc: "Full-month landed supply volume by species and daily unloading tally." },
+            { id: 'annual', label: 'Annual Supply Volume Report', desc: "Full-year port fish supply statistics and species volume distribution." },
+        ]
+        : [
+            { id: 'daily', label: 'Daily Market Bulletin (Bantay Presyo)', desc: "Official PFDA Bantay Presyo wholesale price table for a specific date." },
+            { id: 'weekly', label: 'Weekly Price Trend Bulletin', desc: "Consolidated average wholesale prices across species over a 7-day period." },
+            { id: 'monthly', label: 'Monthly Price Summary', desc: "Average species prices across the selected calendar month." },
+            { id: 'annual', label: 'Annual Price Summary', desc: "Year-wide average wholesale price bulletin for all monitored species." },
+        ];
 
     const renderConfigInput = () => {
         const inputStyle = {
@@ -187,6 +202,32 @@ const Reports = () => {
                 {/* CONFIGURATION PANEL */}
                 <Card title="REPORT CONFIGURATION">
                     <div style={{ padding: '10px' }}>
+                        <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 'bold', display: 'block', marginBottom: '8px' }}>REPORT CATEGORY</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '16px' }}>
+                            {[
+                                { id: 'prices', label: 'Bantay Presyo (Prices)' },
+                                { id: 'supply', label: 'Daily Supply Volume' }
+                            ].map(cat => (
+                                <button
+                                    key={cat.id}
+                                    type="button"
+                                    onClick={() => setReportCategory(cat.id)}
+                                    style={{
+                                        padding: '9px 10px',
+                                        borderRadius: 'var(--radius-sm)',
+                                        border: reportCategory === cat.id ? '1.5px solid var(--accent-cyan)' : '1px solid var(--border-industrial)',
+                                        background: reportCategory === cat.id ? 'rgba(14, 165, 233, 0.12)' : '#f8fafc',
+                                        color: reportCategory === cat.id ? '#0369a1' : 'var(--text-muted)',
+                                        fontWeight: '800',
+                                        fontSize: '0.74rem',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    {cat.label}
+                                </button>
+                            ))}
+                        </div>
+
                         <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 'bold', display: 'block', marginBottom: '10px' }}>SELECT TIME PERIOD</label>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '15px' }}>
                             {periods.map(p => (
@@ -245,14 +286,17 @@ const Reports = () => {
                                 <button 
                                     onClick={() => {
                                         if (report.summary) {
-                                            api.get(`bulletin/?${report.summary}`, { responseType: 'blob' })
+                                            const isArchivedSupply = report.summary.includes('report_kind=supply') || (report.report_name || '').includes('Supply_Report');
+                                            const dlEndpoint = isArchivedSupply ? `supply-report/?${report.summary}` : `bulletin/?${report.summary}`;
+                                            api.get(dlEndpoint, { responseType: 'blob' })
                                                 .then(response => {
-                                                    const url = window.URL.createObjectURL(new Blob([response.data]));
+                                                    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
                                                     const link = document.createElement('a');
                                                     link.href = url;
                                                     link.setAttribute('download', report.report_name);
                                                     document.body.appendChild(link);
                                                     link.click();
+                                                    link.remove();
                                                 }).catch(() => alert("Failed to download archived report."));
                                         }
                                     }}

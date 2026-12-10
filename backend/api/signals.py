@@ -70,25 +70,43 @@ def sync_price_to_inventory(sender, instance, created, **kwargs):
 
 @receiver(post_save, sender=FishDelivery)
 def broadcast_delivery_update(sender, instance, created, **kwargs):
-    if instance.delivery_status == 'delivered':
-        origin_name = (
-            instance.supply_source.fishing_location.location_name
-            if instance.supply_source and instance.supply_source.fishing_location
-            else "Tayabas Bay"
-        )
-        source_name = (
-            (instance.supply_source.boat_name or instance.supply_source.supplier_name)
-            if instance.supply_source
-            else "Port Unloading"
-        )
+    origin_name = (
+        instance.supply_source.fishing_location.location_name
+        if instance.supply_source and instance.supply_source.fishing_location
+        else "Tayabas Bay"
+    )
+    source_name = (
+        (instance.supply_source.boat_name or instance.supply_source.supplier_name)
+        if instance.supply_source
+        else "Port Unloading"
+    )
+    if created and instance.delivery_status == 'delivered':
         _safe_broadcast({
             "type": "DELIVERY_UPDATE",
             "fish_name": instance.fish.fish_name,
             "category": instance.fish.category,
             "quantity": instance.quantity,
             "source": source_name,
-            "origin": origin_name
+            "origin": origin_name,
+            "delivery_date": str(instance.delivery_date)
         })
+    else:
+        _safe_broadcast({
+            "type": "DELIVERY_SYNC",
+            "delivery_id": instance.id,
+            "delivery_status": instance.delivery_status,
+            "delivery_date": str(instance.delivery_date)
+        })
+
+
+@receiver(post_delete, sender=FishDelivery)
+def broadcast_delivery_delete(sender, instance, **kwargs):
+    _safe_broadcast({
+        "type": "DELIVERY_SYNC",
+        "delivery_id": instance.id,
+        "deleted": True,
+        "delivery_date": str(instance.delivery_date)
+    })
 
 @receiver(post_save, sender=Bulletin)
 def broadcast_bulletin(sender, instance, created, **kwargs):

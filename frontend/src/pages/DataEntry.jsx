@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
 import api from '../api';
 import { db } from '../db';
@@ -7,6 +8,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 const QUICK_SELECT_SPECIES = ['Galunggong', 'Bangus', 'Tilapia', 'Tuna', 'Tambakol', 'Sapsap'];
 
 const DataEntry = () => {
+    const navigate = useNavigate();
     const [fishes, setFishes] = useState([]);
     const [retailers, setRetailers] = useState([]);
     const [suppliers, setSuppliers] = useState([]);
@@ -444,7 +446,30 @@ const DataEntry = () => {
                 </Card>
 
                 {/* RIGHT: RECENT PORT SUPPLY LOGS */}
-                <Card title="RECENT PORT FISH SUPPLY LOGS">
+                <Card
+                    title={
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '10px', flexWrap: 'wrap' }}>
+                            <span>RECENT PORT FISH SUPPLY LOGS</span>
+                            <button
+                                type="button"
+                                onClick={() => navigate('/supply-records')}
+                                style={{
+                                    padding: '5px 11px',
+                                    borderRadius: '6px',
+                                    border: '1px solid var(--accent-cyan)',
+                                    background: 'rgba(14, 165, 233, 0.08)',
+                                    color: '#0369a1',
+                                    fontSize: '0.7rem',
+                                    fontWeight: '800',
+                                    cursor: 'pointer',
+                                    whiteSpace: 'nowrap'
+                                }}
+                            >
+                                View All Daily Supply Records →
+                            </button>
+                        </div>
+                    }
+                >
                     <div className="table-responsive" style={{ maxHeight: '540px', overflowY: 'auto', border: 'none' }}>
                         <table className="table" style={{ minWidth: '100%' }}>
                             <thead>

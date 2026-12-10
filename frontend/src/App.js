@@ -12,6 +12,7 @@ import LiveMonitoring from './pages/LiveMonitoring';
 import Prices from './pages/Prices';
 import Retailers from './pages/Retailers';
 import Supply from './pages/Supply';
+import SupplyRecords from './pages/SupplyRecords';
 import Reports from './pages/Reports';
 import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
@@ -110,6 +111,7 @@ function App() {
           <Route path="/monitoring" element={<LiveMonitoring />} />
           <Route path="/market-map" element={<MarketMap />} />
           <Route path="/prices" element={<Prices />} />
+          <Route path="/supply-records" element={<SupplyRecords />} />
           <Route path="/retailers" element={<Retailers />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

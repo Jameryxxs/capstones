@@ -211,7 +211,7 @@ const Dashboard = () => {
                 ].slice(0, 20));
             }
 
-            if (data.type === 'PRICE_UPDATE' || data.type === 'DELIVERY_UPDATE') {
+            if (data.type === 'PRICE_UPDATE' || data.type === 'DELIVERY_UPDATE' || data.type === 'DELIVERY_SYNC') {
                 api.get('dashboard-stats/').then(res => setStats(res.data));
             }
 
@@ -609,11 +609,30 @@ const Dashboard = () => {
             }}>
                 {/* KPI 1: Today's Port Landings */}
                 <Card interactive style={{ borderTop: '4px solid var(--accent-cyan)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>TODAY'S LANDED PORT SUPPLY</p>
-                        <h2 style={{ margin: '8px 0', fontSize: '1.9rem', color: 'var(--text-main)' }}>
-                            {(sufficiencyMetrics.currentStockKg / 1000).toFixed(2)} M.T.
-                        </h2>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                        <div>
+                            <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800' }}>TODAY'S LANDED PORT SUPPLY</p>
+                            <h2 style={{ margin: '8px 0', fontSize: '1.9rem', color: 'var(--text-main)' }}>
+                                {(sufficiencyMetrics.currentStockKg / 1000).toFixed(2)} M.T.
+                            </h2>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/supply-records')}
+                            style={{
+                                padding: '7px 11px',
+                                background: '#f1f5f9',
+                                color: '#0f172a',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: 'var(--radius-sm)',
+                                fontWeight: '700',
+                                fontSize: '0.68rem',
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap'
+                            }}
+                        >
+                            Daily Log
+                        </button>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.73rem', color: 'var(--text-muted)', fontWeight: '700' }}>
                         <span>{sufficiencyMetrics.currentStockKg.toLocaleString()} kg unloaded</span>

@@ -4,7 +4,7 @@ from rest_framework import viewsets, generics, permissions, status
 from rest_framework.decorators import api_view, action, permission_classes
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
-from django.db.models import Avg, Sum, Count, Min, Max
+from django.db.models import Avg, Sum, Count, Min, Max, Q
 from django.db.models.functions import ExtractMonth
 from django.conf import settings
 from django.core.cache import cache
@@ -33,7 +33,7 @@ from .serializers import (
     MyTokenObtainPairSerializer, BulletinSerializer, AccountApplicationSerializer,
     AppointmentSlotSerializer, ApplicationInstructionsSerializer
 )
-from .utils import generate_market_bulletin, create_system_notification, get_vessel_eta
+from .utils import generate_market_bulletin, generate_supply_report, create_system_notification, get_vessel_eta
 from .crypto_utils import encrypt_secret, decrypt_secret
 from .permissions import (
     IsAdminOrReadOnly, IsAdminOrStaffOrReadOnly, IsAdminUser,
@@ -874,6 +874,11 @@ def get_price_forecast(request, fish_id):
 @permission_classes([permissions.AllowAny])
 def download_market_bulletin(request):
     return generate_market_bulletin(request)
+
+@api_view(['GET'])
+@permission_classes([permissions.AllowAny])
+def download_supply_report(request):
+    return generate_supply_report(request)
 
 def fetch_weather_info():
     # Try to get from cache first
@@ -3647,6 +3652,56 @@ class FishDeliveryViewSet(viewsets.ModelViewSet):
     serializer_class = FishDeliverySerializer
     permission_classes = [IsDeliveryPermission]
 
+    def _apply_common_filters(self, queryset, params, default_status=None):
+        supplier_id = params.get('supplier')
+        if supplier_id and str(supplier_id).isdigit():
+            queryset = queryset.filter(supply_source_id=int(supplier_id))
+
+        fish_id = params.get('fish')
+        if fish_id and str(fish_id).isdigit():
+            queryset = queryset.filter(fish_id=int(fish_id))
+
+        category = (params.get('category') or '').lower()
+        if category in ('saltwater', 'freshwater'):
+            queryset = queryset.filter(fish__category=category)
+
+        status_param = (params.get('status') or default_status or '').lower()
+        if status_param in ('delivered', 'pending', 'cancelled'):
+            queryset = queryset.filter(delivery_status=status_param)
+
+        search = (params.get('search') or '').strip()
+        if search:
+            queryset = queryset.filter(
+                Q(fish__fish_name__icontains=search) |
+                Q(supply_source__supplier_name__icontains=search) |
+                Q(supply_source__boat_name__icontains=search) |
+                Q(supply_source__fishing_location__location_name__icontains=search) |
+                Q(retailer__business_name__icontains=search) |
+                Q(remarks__icontains=search)
+            )
+
+        return queryset
+
+    def _prime_staff_log_cache(self, deliveries):
+        """Pre-loads api_fishdelivery_staff_log in a single query to avoid N+1 lookups during serialization."""
+        delivery_ids = [d.id for d in deliveries if getattr(d, 'id', None)]
+        if not delivery_ids:
+            return
+        from django.db import connection
+        try:
+            placeholders = ','.join(['%s'] * len(delivery_ids))
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"SELECT delivery_id, staff_name, staff_role FROM api_fishdelivery_staff_log WHERE delivery_id IN ({placeholders})",
+                    delivery_ids
+                )
+                staff_map = {row[0]: (row[1], row[2] or "Staff") for row in cursor.fetchall() if row[1]}
+            for d in deliveries:
+                if d.id in staff_map:
+                    d._cached_staff_info = staff_map[d.id]
+        except Exception:
+            pass
+
     def get_queryset(self):
         queryset = FishDelivery.objects.select_related(
             'fish', 'supply_source', 'supply_source__fishing_location', 'retailer'
@@ -3655,19 +3710,21 @@ class FishDeliveryViewSet(viewsets.ModelViewSet):
         if self.action in ['retrieve', 'update', 'partial_update', 'destroy']:
             return queryset
 
-        supplier_id = self.request.query_params.get('supplier')
-        if supplier_id and supplier_id.isdigit():
-            queryset = queryset.filter(supply_source_id=int(supplier_id))
+        params = self.request.query_params
+        queryset = self._apply_common_filters(queryset, params)
 
-        fish_id = self.request.query_params.get('fish')
-        if fish_id and fish_id.isdigit():
-            queryset = queryset.filter(fish_id=int(fish_id))
-
-        delivery_date = self.request.query_params.get('date')
+        delivery_date = params.get('date')
+        start_date = params.get('start_date')
+        end_date = params.get('end_date')
         if delivery_date:
             queryset = queryset.filter(delivery_date=delivery_date)
+        else:
+            if start_date:
+                queryset = queryset.filter(delivery_date__gte=start_date)
+            if end_date:
+                queryset = queryset.filter(delivery_date__lte=end_date)
 
-        limit_param = self.request.query_params.get('limit', '100')
+        limit_param = params.get('limit', '100')
         if limit_param != 'all':
             try:
                 limit_val = max(1, min(1000, int(limit_param)))
@@ -3677,13 +3734,326 @@ class FishDeliveryViewSet(viewsets.ModelViewSet):
 
         return queryset
 
+    @action(detail=False, methods=['get'], url_path='daily-summary')
+    def daily_summary(self, request):
+        """
+        Comprehensive Daily Supply Records endpoint.
+        Returns daily volume ledger, species breakdown, origin breakdown, KPIs vs Lucena daily target,
+        day-over-day / period-over-period comparisons, and individual unloading entries.
+        """
+        params = request.query_params
+        today = date.today()
+        daily_target_kg = 28160  # PSA Lucena City (278,924) x DOST-FNRI/BFAR 36.85 kg/yr
+
+        date_bounds = FishDelivery.objects.filter(delivery_status='delivered').aggregate(
+            min_d=Min('delivery_date'),
+            max_d=Max('delivery_date')
+        )
+        if not date_bounds['max_d']:
+            date_bounds = FishDelivery.objects.aggregate(
+                min_d=Min('delivery_date'),
+                max_d=Max('delivery_date')
+            )
+        earliest_available = date_bounds['min_d']
+        latest_available = date_bounds['max_d']
+
+        mode = (params.get('mode') or 'range').lower()
+        date_str = params.get('date')
+        start_str = params.get('start_date')
+        end_str = params.get('end_date')
+        days_param = params.get('days')
+
+        def _parse_dt(val):
+            if not val:
+                return None
+            try:
+                return datetime.strptime(val, '%Y-%m-%d').date()
+            except ValueError:
+                return None
+
+        is_fallback_date = False
+        if mode == 'single' or date_str:
+            parsed_d = _parse_dt(date_str)
+            if parsed_d:
+                start_dt = end_dt = parsed_d
+            else:
+                has_today = FishDelivery.objects.filter(
+                    delivery_date=today,
+                    delivery_status='delivered'
+                ).exists()
+                if has_today or not latest_available:
+                    start_dt = end_dt = today
+                else:
+                    start_dt = end_dt = latest_available
+                    is_fallback_date = True
+        else:
+            parsed_start = _parse_dt(start_str)
+            parsed_end = _parse_dt(end_str)
+            if parsed_start and parsed_end:
+                start_dt, end_dt = parsed_start, parsed_end
+            else:
+                try:
+                    span = max(1, min(366, int(days_param or 7)))
+                except ValueError:
+                    span = 7
+                anchor_end = parsed_end or today
+                if not parsed_end and latest_available and latest_available < today:
+                    anchor_end = latest_available
+                    is_fallback_date = True
+                end_dt = anchor_end
+                start_dt = parsed_start or (end_dt - timedelta(days=span - 1))
+
+        if start_dt > end_dt:
+            start_dt, end_dt = end_dt, start_dt
+
+        span_days = (end_dt - start_dt).days + 1
+
+        # Base queryset for entries (respects status filter; defaults to 'all' in entries table if requested,
+        # while official port volume KPIs count delivered unloadings unless user explicitly filters another status)
+        status_filter = (params.get('status') or 'delivered').lower()
+        base_qs = FishDelivery.objects.select_related(
+            'fish', 'supply_source', 'supply_source__fishing_location', 'retailer'
+        ).filter(
+            delivery_date__range=[start_dt, end_dt]
+        )
+        all_status_filtered_qs = self._apply_common_filters(base_qs, params, default_status='all')
+        delivered_qs = all_status_filtered_qs.filter(delivery_status='delivered')
+
+        if status_filter in ('delivered', 'pending', 'cancelled'):
+            entries_qs = all_status_filtered_qs.filter(delivery_status=status_filter)
+        else:
+            entries_qs = all_status_filtered_qs
+
+        # KPI metrics (strictly from delivered records for official landed port supply)
+        agg = delivered_qs.aggregate(
+            total_kg=Sum('quantity'),
+            unloadings=Count('id'),
+            species_cnt=Count('fish_id', distinct=True),
+            active_days=Count('delivery_date', distinct=True)
+        )
+        total_kg = int(agg['total_kg'] or 0)
+        total_mt = round(total_kg / 1000.0, 2)
+        total_unloadings = int(agg['unloadings'] or 0)
+        unique_species_count = int(agg['species_cnt'] or 0)
+        active_days = int(agg['active_days'] or 0)
+
+        cancelled_count = all_status_filtered_qs.filter(delivery_status='cancelled').count()
+        pending_count = all_status_filtered_qs.filter(delivery_status='pending').count()
+
+        period_target_kg = daily_target_kg * span_days
+        sufficiency_pct = round((total_kg / period_target_kg) * 100.0, 1) if period_target_kg > 0 else 0.0
+        avg_daily_kg = int(round(total_kg / max(1, active_days))) if active_days > 0 else 0
+        avg_daily_mt = round(avg_daily_kg / 1000.0, 2)
+
+        # Previous period comparison (same length immediately preceding start_dt)
+        prev_end = start_dt - timedelta(days=1)
+        prev_start = prev_end - timedelta(days=span_days - 1)
+        prev_qs = self._apply_common_filters(
+            FishDelivery.objects.filter(delivery_date__range=[prev_start, prev_end], delivery_status='delivered'),
+            params,
+            default_status='delivered'
+        )
+        prev_kg = int(prev_qs.aggregate(t=Sum('quantity'))['t'] or 0)
+        change_kg = total_kg - prev_kg
+        change_pct = round((change_kg / prev_kg) * 100.0, 1) if prev_kg > 0 else (100.0 if total_kg > 0 else 0.0)
+
+        # Habitat breakdown
+        habitat_rows = delivered_qs.values('fish__category').annotate(v=Sum('quantity'))
+        saltwater_kg = 0
+        freshwater_kg = 0
+        for hr in habitat_rows:
+            if (hr['fish__category'] or '').lower() == 'freshwater':
+                freshwater_kg += int(hr['v'] or 0)
+            else:
+                saltwater_kg += int(hr['v'] or 0)
+        saltwater_pct = round((saltwater_kg / total_kg) * 100.0, 1) if total_kg > 0 else 0.0
+        freshwater_pct = round(max(0.0, 100.0 - saltwater_pct), 1) if total_kg > 0 else 0.0
+
+        # Day-by-Day Supply Records
+        daily_agg = list(
+            delivered_qs.values('delivery_date')
+            .annotate(
+                total_kg=Sum('quantity'),
+                unloadings_count=Count('id'),
+                species_count=Count('fish_id', distinct=True)
+            )
+            .order_by('delivery_date')
+        )
+        # Single query to get top species per date
+        daily_top_sp_rows = (
+            delivered_qs.values('delivery_date', 'fish__fish_name')
+            .annotate(v=Sum('quantity'))
+            .order_by('delivery_date', '-v')
+        )
+        top_sp_by_date = {}
+        for r in daily_top_sp_rows:
+            dt = r['delivery_date']
+            if dt not in top_sp_by_date:
+                top_sp_by_date[dt] = (r['fish__fish_name'], int(r['v'] or 0))
+
+        daily_records_asc = []
+        prev_day_vol = None
+        for row in daily_agg:
+            dt = row['delivery_date']
+            vol = int(row['total_kg'] or 0)
+            cov = round((vol / daily_target_kg) * 100.0, 1)
+            day_status = 'Sufficient' if cov >= 100.0 else ('Moderate' if cov >= 70.0 else 'Deficit')
+            vs_prev = round(((vol - prev_day_vol) / prev_day_vol) * 100.0, 1) if (prev_day_vol and prev_day_vol > 0) else None
+            prev_day_vol = vol
+            top_name, top_vol = top_sp_by_date.get(dt, ('N/A', 0))
+            daily_records_asc.append({
+                "date": dt.strftime('%Y-%m-%d'),
+                "short_date": dt.strftime('%b %d'),
+                "day_name": dt.strftime('%a'),
+                "total_kg": vol,
+                "total_mt": round(vol / 1000.0, 2),
+                "unloadings_count": int(row['unloadings_count'] or 0),
+                "species_count": int(row['species_count'] or 0),
+                "target_kg": daily_target_kg,
+                "sufficiency_pct": cov,
+                "status": day_status,
+                "top_species": top_name,
+                "top_species_kg": top_vol,
+                "vs_prev_day_pct": vs_prev,
+            })
+
+        # Reverse for newest-first table while keeping chart chronological
+        daily_records = list(reversed(daily_records_asc))
+
+        # Origin aggregation (global + per-species in one query)
+        origin_sp_rows = delivered_qs.values(
+            'fish_id',
+            'supply_source__fishing_location__location_name',
+            'remarks'
+        ).annotate(v=Sum('quantity'), cnt=Count('id'))
+
+        origin_totals = {}
+        species_origin_map = {}
+        for r in origin_sp_rows:
+            loc_name = r.get('supply_source__fishing_location__location_name')
+            if not loc_name:
+                rem = r.get('remarks') or ''
+                if 'Lucena City (Dalahican)' in rem:
+                    loc_name = 'Lucena City (Dalahican)'
+                elif '(' in rem and rem.endswith(')'):
+                    loc_name = rem.rsplit('(', 1)[1][:-1].strip() or 'Tayabas Bay'
+                else:
+                    loc_name = 'Tayabas Bay'
+            vol = int(r['v'] or 0)
+            cnt = int(r['cnt'] or 0)
+            ot = origin_totals.setdefault(loc_name, {'volume_kg': 0, 'unloadings_count': 0})
+            ot['volume_kg'] += vol
+            ot['unloadings_count'] += cnt
+
+            fid = r['fish_id']
+            sp_o = species_origin_map.setdefault(fid, {})
+            sp_o[loc_name] = sp_o.get(loc_name, 0) + vol
+
+        origin_breakdown = []
+        for loc_name, stats in sorted(origin_totals.items(), key=lambda x: x[1]['volume_kg'], reverse=True):
+            vol = stats['volume_kg']
+            origin_breakdown.append({
+                "origin": loc_name,
+                "volume_kg": vol,
+                "volume_mt": round(vol / 1000.0, 2),
+                "unloadings_count": stats['unloadings_count'],
+                "share_pct": round((vol / total_kg) * 100.0, 1) if total_kg > 0 else 0.0
+            })
+
+        # Species breakdown
+        sp_rows = list(
+            delivered_qs.values('fish_id', 'fish__fish_name', 'fish__category')
+            .annotate(volume_kg=Sum('quantity'), unloadings_count=Count('id'))
+            .order_by('-volume_kg')
+        )
+        species_breakdown = []
+        for idx, sp in enumerate(sp_rows, start=1):
+            vol = int(sp['volume_kg'] or 0)
+            o_map = species_origin_map.get(sp['fish_id'], {})
+            top_orig = max(o_map.items(), key=lambda x: x[1])[0] if o_map else 'Tayabas Bay'
+            species_breakdown.append({
+                "rank": idx,
+                "fish_id": sp['fish_id'],
+                "fish_name": sp['fish__fish_name'],
+                "category": sp['fish__category'] or 'saltwater',
+                "volume_kg": vol,
+                "volume_mt": round(vol / 1000.0, 2),
+                "unloadings_count": int(sp['unloadings_count'] or 0),
+                "share_pct": round((vol / total_kg) * 100.0, 1) if total_kg > 0 else 0.0,
+                "top_origin": top_orig
+            })
+
+        # Individual entries (capped for crisp UI speed)
+        try:
+            entry_limit = max(1, min(1000, int(params.get('entry_limit', 250))))
+        except ValueError:
+            entry_limit = 250
+        entries_total_count = entries_qs.count()
+        entry_objs = list(entries_qs.order_by('-delivery_date', '-id')[:entry_limit])
+        self._prime_staff_log_cache(entry_objs)
+        entries_data = FishDeliverySerializer(entry_objs, many=True).data
+
+        top_species_obj = (
+            {
+                "name": species_breakdown[0]["fish_name"],
+                "volume_kg": species_breakdown[0]["volume_kg"],
+                "share_pct": species_breakdown[0]["share_pct"]
+            }
+            if species_breakdown else None
+        )
+        top_origin_obj = (
+            {
+                "name": origin_breakdown[0]["origin"],
+                "volume_kg": origin_breakdown[0]["volume_kg"],
+                "share_pct": origin_breakdown[0]["share_pct"]
+            }
+            if origin_breakdown else None
+        )
+
+        return Response({
+            "effective_start_date": start_dt.strftime('%Y-%m-%d'),
+            "effective_end_date": end_dt.strftime('%Y-%m-%d'),
+            "span_days": span_days,
+            "is_single_day": start_dt == end_dt,
+            "is_fallback_date": is_fallback_date,
+            "latest_available_date": latest_available.strftime('%Y-%m-%d') if latest_available else None,
+            "earliest_available_date": earliest_available.strftime('%Y-%m-%d') if earliest_available else None,
+            "summary": {
+                "total_volume_kg": total_kg,
+                "total_volume_mt": total_mt,
+                "total_unloadings": total_unloadings,
+                "cancelled_count": cancelled_count,
+                "pending_count": pending_count,
+                "unique_species_count": unique_species_count,
+                "active_days": active_days,
+                "avg_daily_kg": avg_daily_kg,
+                "avg_daily_mt": avg_daily_mt,
+                "daily_target_kg": daily_target_kg,
+                "period_target_kg": period_target_kg,
+                "sufficiency_pct": sufficiency_pct,
+                "previous_period_kg": prev_kg,
+                "change_kg": change_kg,
+                "change_pct": change_pct,
+                "saltwater_kg": saltwater_kg,
+                "freshwater_kg": freshwater_kg,
+                "saltwater_pct": saltwater_pct,
+                "freshwater_pct": freshwater_pct,
+                "top_species": top_species_obj,
+                "top_origin": top_origin_obj,
+            },
+            "daily_records": daily_records,
+            "daily_chart": daily_records_asc,
+            "species_breakdown": species_breakdown,
+            "origin_breakdown": origin_breakdown,
+            "entries": entries_data,
+            "entries_total_count": entries_total_count,
+            "entries_truncated": entries_total_count > len(entries_data),
+        })
+
     def perform_create(self, serializer):
         retailer = serializer.validated_data.get('retailer')
-        if not retailer:
-            if self.request.user.is_authenticated and getattr(self.request.user, 'role', '') == 'retailer':
-                retailer = Retailer.objects.filter(user=self.request.user).first()
-            if not retailer:
-                retailer = Retailer.objects.first()
+        if not retailer and self.request.user.is_authenticated and getattr(self.request.user, 'role', '') == 'retailer':
+            retailer = Retailer.objects.filter(user=self.request.user).first()
         if retailer:
             instance = serializer.save(retailer=retailer)
         else:
