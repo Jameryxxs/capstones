@@ -19,8 +19,10 @@ class User(AbstractUser):
 
     role = models.CharField(max_length=20, choices=ROLE_CHOICES)
     phone_number = models.CharField(max_length=20, blank=True, null=True)
+    encrypted_password = models.TextField(blank=True, null=True)
+    reveal_passcode_hash = models.CharField(max_length=255, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
-    history = HistoricalRecords()
+    history = HistoricalRecords(excluded_fields=['password', 'encrypted_password', 'reveal_passcode_hash'])
 
     def __str__(self):
         return self.username
@@ -328,12 +330,74 @@ class AccountApplication(models.Model):
     contact_number = models.CharField(max_length=20)
     email = models.EmailField()
     business_name = models.CharField(max_length=255, blank=True, null=True)
+    preferred_stall = models.CharField(max_length=20, blank=True, null=True)
     requested_role = models.CharField(max_length=20, choices=ROLE_CHOICES)
     appointment_date = models.DateField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    rejection_reason = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 
     def __str__(self):
         return f"{self.full_name} - {self.requested_role} Application"
+
+
+# =====================================================
+# ADMIN APPOINTMENT SCHEDULE SLOTS TABLE
+# =====================================================
+
+class AppointmentSlot(models.Model):
+    date = models.DateField(unique=True)
+    time_window = models.CharField(max_length=100, default='8:00 AM - 4:00 PM')
+    max_slots = models.PositiveIntegerField(default=5)
+    is_open = models.BooleanField(default=True)
+    notes = models.CharField(max_length=255, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['date']
+
+    def __str__(self):
+        return f"{self.date} ({'Open' if self.is_open else 'Closed'})"
+
+
+# =====================================================
+# APPLICATION NEXT STEPS / INSTRUCTIONS CONFIG
+# =====================================================
+
+def default_retailer_steps():
+    return [
+        "Visit the PFDA Port Administration Office on {date} ({time_window}).",
+        "Present your valid government ID and required PFDA fish stall permits.",
+        "Once approved by the Port Admin, receive your official login credentials and confirmed stall.",
+        "Track your status anytime under Check Status using {email}."
+    ]
+
+
+def default_supplier_steps():
+    return [
+        "Visit the PFDA Port Administration Office on {date} ({time_window}).",
+        "Present your valid government ID and BFAR vessel or cold-chain transport permits.",
+        "Once approved by the Port Admin, receive your official login credentials and Live GPS vessel access.",
+        "Track your status anytime under Check Status using {email}."
+    ]
+
+
+class ApplicationInstructions(models.Model):
+    title = models.CharField(max_length=160, default='Application Submitted')
+    subtitle = models.TextField(
+        default='Your application for a {role} account{stall_note} has been forwarded to the PFDA Port Administration Office for review.'
+    )
+    retailer_steps = models.JSONField(default=default_retailer_steps)
+    supplier_steps = models.JSONField(default=default_supplier_steps)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def get_solo(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return f"Application Instructions ({self.title})"

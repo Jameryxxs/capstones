@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import api, { getUserRole, retailerApi, supplyApi } from '../api';
+import { Link, useNavigate } from 'react-router-dom';
+import api, { getUserRole, retailerApi, supplyApi, getWsUrl } from '../api';
 
 const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
+    const navigate = useNavigate();
     const [unreadCount, setUnreadCount] = useState(0);
     const [notifications, setNotifications] = useState([]);
     const [showDropdown, setShowDropdown] = useState(false);
@@ -65,9 +66,7 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
         // WebSocket for Real-time Notifications
         let socket;
         try {
-            const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-            const wsUrl = `${protocol}://${window.location.hostname}:8000/ws/updates/`;
-            socket = new WebSocket(wsUrl);
+            socket = new WebSocket(getWsUrl());
 
             socket.onmessage = (event) => {
                 const data = JSON.parse(event.data);
@@ -119,6 +118,15 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
         }
     };
 
+    const handleQuickLogout = () => {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('username');
+        localStorage.removeItem('user_role');
+        navigate('/login');
+        window.location.reload();
+    };
+
     return (
         <nav style={{ 
             height: '60px', 
@@ -126,62 +134,68 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
             borderBottom: '1px solid var(--border-industrial)', 
             display: 'flex', 
             alignItems: 'center', 
-            padding: isMobile ? '0 15px' : '0 30px',
+            padding: isMobile ? '0 12px' : '0 30px',
             position: 'fixed',
             top: 0,
             left: 0,
             right: 0,
             zIndex: 1000,
-            boxShadow: 'var(--shadow-command)'
+            boxShadow: 'var(--shadow-command)',
+            maxWidth: '100vw',
+            boxSizing: 'border-box'
         }}>
             {/* Hamburger Menu */}
             {!isAuthPage && (
                 <button 
                     onClick={onToggleSidebar}
+                    aria-label="Open Navigation Menu"
                     style={{
                         background: 'transparent',
                         border: 'none',
                         color: 'var(--accent-cyan)',
                         cursor: 'pointer',
-                        marginRight: '15px',
+                        marginRight: isMobile ? '8px' : '15px',
+                        padding: '6px',
                         display: 'flex',
                         alignItems: 'center',
-                        justifyContent: 'center'
+                        justifyContent: 'center',
+                        flexShrink: 0
                     }}
                 >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                 </button>
             )}
 
-            <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}>
+            <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                 <h2 style={{ 
                     margin: 0, 
                     color: 'var(--text-main)', 
-                    fontSize: isMobile ? '1.1rem' : '1.3rem', 
-                    letterSpacing: '2px',
+                    fontSize: isMobile ? '1rem' : '1.3rem', 
+                    letterSpacing: isMobile ? '0.8px' : '2px',
                     fontWeight: '800',
-                    textTransform: 'uppercase'
+                    textTransform: 'uppercase',
+                    whiteSpace: 'nowrap'
                 }}>
                     Fish<span style={{ color: 'var(--accent-cyan)' }}>Ledger</span>
                 </h2>
             </Link>
             
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: isMobile ? '10px' : '16px' }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: isMobile ? '8px' : '16px', flexShrink: 0 }}>
                 <button
                     type="button"
                     onClick={() => setShowGuideModal(true)}
                     style={{
-                        padding: isMobile ? '5px 10px' : '6px 13px',
+                        padding: isMobile ? '5px 8px' : '6px 13px',
                         borderRadius: '6px',
                         border: '1px solid var(--border-industrial)',
                         background: 'var(--secondary-blue)',
                         color: 'var(--primary-navy)',
-                        fontSize: '0.72rem',
+                        fontSize: isMobile ? '0.68rem' : '0.72rem',
                         fontWeight: '700',
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '5px',
+                        gap: '4px',
                         whiteSpace: 'nowrap'
                     }}
                 >
@@ -222,16 +236,17 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
 
                         {showDropdown && (
                             <div style={{ 
-                                position: 'absolute', 
-                                top: '45px', 
-                                right: isMobile ? '-15px' : '0', 
-                                width: isMobile ? '280px' : '350px',
+                                position: isMobile ? 'fixed' : 'absolute', 
+                                top: isMobile ? '66px' : '45px', 
+                                left: isMobile ? '12px' : 'auto',
+                                right: isMobile ? '12px' : '0', 
+                                width: isMobile ? 'auto' : '350px',
                                 background: 'var(--bg-card)',
                                 border: '1px solid var(--border-industrial)',
-                                borderRadius: 'var(--radius-sm)',
-                                boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+                                borderRadius: 'var(--radius-md)',
+                                boxShadow: '0 14px 32px rgba(15, 23, 42, 0.25)',
                                 zIndex: 1001,
-                                maxHeight: '450px',
+                                maxHeight: '72vh',
                                 overflowY: 'auto'
                             }}>
                                 <div style={{ padding: '15px', borderBottom: '1px solid var(--border-industrial)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -293,33 +308,64 @@ const Navbar = ({ onToggleSidebar, isMobile, isAuthPage }) => {
                 )}
 
                 {!localStorage.getItem('access_token') ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '10px' : '20px' }}>
-                        <Link to="/login" style={{ textDecoration: 'none', color: 'var(--text-muted)', fontWeight: '600', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Login</Link>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '16px' }}>
+                        <Link to="/login" style={{ textDecoration: 'none', color: 'var(--text-muted)', fontWeight: '700', fontSize: isMobile ? '0.68rem' : '0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap' }}>Login</Link>
                         <Link to="/register" style={{ 
                             textDecoration: 'none', 
                             color: '#ffffff', 
                             background: 'var(--accent-cyan)', 
-                            padding: isMobile ? '6px 12px' : '8px 16px', 
+                            padding: isMobile ? '5px 9px' : '8px 16px', 
                             borderRadius: 'var(--radius-sm)',
                             fontWeight: '800',
-                            fontSize: '0.75rem',
+                            fontSize: isMobile ? '0.68rem' : '0.75rem',
                             textTransform: 'uppercase',
-                            letterSpacing: '1px'
-                        }}>Register</Link>
+                            letterSpacing: '0.5px',
+                            whiteSpace: 'nowrap'
+                        }}>{isMobile ? 'Join' : 'Register'}</Link>
                     </div>
                 ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '6px' : '10px' }}>
                         <span style={{
                             width: '8px',
                             height: '8px',
                             borderRadius: '50%',
-                            background: 'var(--safe-green)',
-                            boxShadow: '0 0 8px var(--safe-green)',
-                            display: 'inline-block'
+                            background: 'var(--success-green)',
+                            boxShadow: '0 0 8px var(--success-green)',
+                            display: 'inline-block',
+                            flexShrink: 0
                         }} />
                         <div style={{ color: 'var(--accent-cyan)', fontSize: '0.7rem', fontWeight: '800', display: isMobile ? 'none' : 'block', textTransform: 'uppercase', letterSpacing: '1px' }}>
                             {getStatusText()}
                         </div>
+                        {(isMobile || isAuthPage) && (
+                            <button
+                                type="button"
+                                onClick={handleQuickLogout}
+                                aria-label="Logout"
+                                style={{
+                                    padding: isMobile ? '5px 8px' : '6px 12px',
+                                    borderRadius: '6px',
+                                    border: '1px solid var(--danger-red)',
+                                    background: '#fef2f2',
+                                    color: 'var(--danger-red)',
+                                    fontSize: isMobile ? '0.66rem' : '0.72rem',
+                                    fontWeight: '800',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    textTransform: 'uppercase',
+                                    whiteSpace: 'nowrap'
+                                }}
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                    <polyline points="16 17 21 12 16 7"></polyline>
+                                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                                </svg>
+                                <span>Logout</span>
+                            </button>
+                        )}
                     </div>
                 )}
             </div>

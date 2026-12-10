@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#eff6ff"/>
+            <stop offset="100%" stop-color="#f1f5f9"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#1e3a8a" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Auxis thazard</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1e1b4b"/>
+                <stop offset="40%" stop-color="#312e81"/>
+                <stop offset="58%" stop-color="#cbd5e1"/>
+                <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+        </defs>
+        <!-- Stiff forked tuna tail -->
+        <polygon points="484,128 556,70 524,128 556,186" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+        <!-- Widely separated dorsal fins + finlets -->
+        <polygon points="198,86 232,46 266,84" fill="#312e81" stroke="#0f172a" stroke-width="1.6"/>
+        <polygon points="344,86 368,68 380,94" fill="#312e81" stroke="#0f172a" stroke-width="1.5"/>
+        <polygon points="396,96 404,87 410,99" fill="#1e293b"/>
+        <polygon points="418,102 426,93 432,105" fill="#1e293b"/>
+        <polygon points="440,109 448,100 454,112" fill="#1e293b"/>
+        <polygon points="350,170 374,188 386,164" fill="#94a3b8" stroke="#334155" stroke-width="1.5"/>
+        <!-- Bullet-shaped plump torpedo body -->
+        <path d="M 70,128 C 122,74 246,70 364,90 C 426,102 468,116 490,128 C 468,140 426,154 364,166 C 246,186 122,182 70,128 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+        <!-- Characteristic wavy oblique mackerel-like bars ONLY on upper back -->
+        <g stroke="#0f172a" stroke-width="2.8" fill="none" opacity="0.85">
+            <path d="M 272,82 Q 282,98 274,112"/><path d="M 296,83 Q 306,99 298,113"/>
+            <path d="M 320,86 Q 330,100 322,114"/><path d="M 344,89 Q 354,102 346,116"/>
+            <path d="M 368,94 Q 378,105 370,118"/><path d="M 392,100 Q 402,110 394,120"/>
+        </g>
+        <path d="M 150,94 Q 170,128 148,164" fill="none" stroke="#0f172a" stroke-width="2.4"/>
+        <polygon points="164,132 222,118 210,146" fill="#64748b" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="110" cy="120" r="9" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="110" cy="120" r="4.5" fill="#0f172a"/>
+        <path d="M 70,128 L 116,136" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Plump bullet-shaped scaleless body</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Wavy dark bars on upper back only</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Plain white belly (no stripes)</text>
+    </g>
+</svg>

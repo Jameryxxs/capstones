@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
+import MobileBottomNav from './components/MobileBottomNav';
 import { getUserRole } from './api';
 
 // Pages
@@ -43,11 +44,13 @@ const Layout = ({ children }) => {
   const isAuthPage = ['/', '/login', '/register'].includes(location.pathname);
   const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth > 1024);
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
+  const [isPhone, setIsPhone] = useState(window.innerWidth <= 768);
 
   useEffect(() => {
     const handleResize = () => {
       const mobile = window.innerWidth <= 1024;
       setIsMobile(mobile);
+      setIsPhone(window.innerWidth <= 768);
       if (!mobile) setSidebarOpen(true);
     };
     window.addEventListener('resize', handleResize);
@@ -75,17 +78,24 @@ const Layout = ({ children }) => {
         <main 
           style={{ 
             flex: 1, 
-            padding: location.pathname === '/' ? '60px 0 0' : (isMobile ? '70px 15px 30px' : '80px 40px 40px'), 
+            padding: location.pathname === '/'
+              ? '60px 0 0'
+              : (isPhone ? '70px 12px calc(86px + env(safe-area-inset-bottom))' : (isMobile ? '72px 18px 36px' : '80px 36px 40px')), 
             marginLeft: (isAuthPage || isMobile) ? 0 : (sidebarOpen ? '240px' : '70px'),
             transition: 'margin 0.3s ease',
             width: '100%',
+            maxWidth: '100%',
             minWidth: 0,
-            boxSizing: 'border-box'
+            boxSizing: 'border-box',
+            overflowX: 'hidden'
           }}
         >
           {children}
         </main>
       </div>
+      {isPhone && !isAuthPage && (
+        <MobileBottomNav onOpenMenu={toggleSidebar} />
+      )}
     </div>
   );
 };
@@ -108,7 +118,7 @@ function App() {
           <Route
             path="/my-stall"
             element={
-              <ProtectedRoute allowedRoles={['retailer', 'supplier', 'admin']}>
+              <ProtectedRoute allowedRoles={['retailer', 'supplier', 'admin', 'staff']}>
                 <MyProducts />
               </ProtectedRoute>
             }
@@ -116,7 +126,7 @@ function App() {
           <Route
             path="/my-products"
             element={
-              <ProtectedRoute allowedRoles={['retailer', 'supplier', 'admin']}>
+              <ProtectedRoute allowedRoles={['retailer', 'supplier', 'admin', 'staff']}>
                 <MyProducts />
               </ProtectedRoute>
             }
@@ -185,6 +195,7 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
     </Router>

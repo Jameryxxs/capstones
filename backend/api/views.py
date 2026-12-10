@@ -8,8 +8,11 @@ from django.db.models import Avg, Sum, Count, Min, Max
 from django.db.models.functions import ExtractMonth
 from django.conf import settings
 from django.core.cache import cache
+from django.contrib.auth.hashers import make_password, check_password
 import numpy as np
 import math
+import re
+import time
 import json
 import urllib.request
 import random
@@ -18,7 +21,8 @@ import os
 from .models import (
     User, Fish, Retailer, FishPrice, FishingLocation, 
     SupplySource, Inventory, FishDelivery, Report, 
-    Prediction, Notification, Bulletin, AccountApplication
+    Prediction, Notification, Bulletin, AccountApplication, AppointmentSlot,
+    ApplicationInstructions, default_retailer_steps, default_supplier_steps
 )
 from .serializers import (
     UserSerializer, FishSerializer, RetailerSerializer, 
@@ -26,9 +30,11 @@ from .serializers import (
     SupplySourceSerializer, InventorySerializer, 
     FishDeliverySerializer, ReportSerializer, 
     PredictionSerializer, NotificationSerializer,
-    MyTokenObtainPairSerializer, BulletinSerializer, AccountApplicationSerializer
+    MyTokenObtainPairSerializer, BulletinSerializer, AccountApplicationSerializer,
+    AppointmentSlotSerializer, ApplicationInstructionsSerializer
 )
 from .utils import generate_market_bulletin, create_system_notification, get_vessel_eta
+from .crypto_utils import encrypt_secret, decrypt_secret
 from .permissions import (
     IsAdminOrReadOnly, IsAdminOrStaffOrReadOnly, IsAdminUser,
     IsRetailerOwnerOrAdmin, IsStaffOrAdmin, IsSupplySourcePermission, IsDeliveryPermission
@@ -42,6 +48,8 @@ class RegisterView(generics.CreateAPIView):
     permission_classes = (permissions.AllowAny,)
     serializer_class = UserSerializer
 
+DEFAULT_ADMIN_REVEAL_PASSCODE = "202600"
+
 class UserViewSet(viewsets.ModelViewSet):
     queryset = User.objects.all()
     serializer_class = UserSerializer
@@ -50,6 +58,13 @@ class UserViewSet(viewsets.ModelViewSet):
         if self.action in ['me', 'change_password']:
             return [permissions.IsAuthenticated()]
         return [IsAdminUser()]
+
+    def _verify_admin_passcode(self, admin_user, passcode):
+        if not passcode:
+            return False
+        if admin_user.reveal_passcode_hash:
+            return check_password(passcode, admin_user.reveal_passcode_hash)
+        return passcode == DEFAULT_ADMIN_REVEAL_PASSCODE
 
     @action(detail=False, methods=['get', 'patch'])
     def me(self, request):
@@ -71,8 +86,70 @@ class UserViewSet(viewsets.ModelViewSet):
         if not user.check_password(old_password):
             return Response({"error": "Incorrect old password"}, status=status.HTTP_400_BAD_REQUEST)
         user.set_password(new_password)
+        user.encrypted_password = encrypt_secret(new_password)
         user.save()
         return Response({"status": "Password updated successfully"})
+
+    @action(detail=True, methods=['post'])
+    def reveal_password(self, request, pk=None):
+        """
+        Admin-only passcode-gated credential reveal.
+        Verifies the admin's security passcode server-side before decrypting
+        the target user's Fernet-encrypted password.
+        """
+        passcode = str(request.data.get('passcode') or '').strip()
+        if not passcode:
+            return Response({"error": "Admin passcode is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        rate_key = f"admin_passcode_fails_{request.user.id}"
+        fail_count = cache.get(rate_key, 0)
+        if fail_count >= 5:
+            return Response(
+                {"error": "Too many incorrect passcode attempts. Please wait 2 minutes and try again."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS
+            )
+
+        if not self._verify_admin_passcode(request.user, passcode):
+            cache.set(rate_key, fail_count + 1, timeout=120)
+            remaining = max(0, 5 - (fail_count + 1))
+            return Response(
+                {"error": f"Incorrect admin passcode. {remaining} attempt(s) remaining."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        cache.delete(rate_key)
+        target_user = self.get_object()
+        decrypted = decrypt_secret(target_user.encrypted_password)
+        full_name = f"{target_user.first_name or ''} {target_user.last_name or ''}".strip() or target_user.username
+
+        return Response({
+            "id": target_user.id,
+            "username": target_user.username,
+            "role": target_user.role,
+            "full_name": full_name,
+            "password": decrypted,
+            "has_stored_password": bool(decrypted)
+        })
+
+    @action(detail=False, methods=['get'])
+    def passcode_status(self, request):
+        return Response({
+            "is_custom": bool(request.user.reveal_passcode_hash)
+        })
+
+    @action(detail=False, methods=['post'])
+    def update_passcode(self, request):
+        current_passcode = str(request.data.get('current_passcode') or '').strip()
+        new_passcode = str(request.data.get('new_passcode') or '').strip()
+
+        if not self._verify_admin_passcode(request.user, current_passcode):
+            return Response({"error": "Current admin passcode is incorrect."}, status=status.HTTP_403_FORBIDDEN)
+        if len(new_passcode) < 4:
+            return Response({"error": "New passcode must be at least 4 characters long."}, status=status.HTTP_400_BAD_REQUEST)
+
+        request.user.reveal_passcode_hash = make_password(new_passcode)
+        request.user.save(update_fields=['reveal_passcode_hash'])
+        return Response({"status": "Admin security passcode updated successfully."})
 
 def _get_species_seasonality_profile(fish_obj, target_month=None):
     """
@@ -85,8 +162,8 @@ def _get_species_seasonality_profile(fish_obj, target_month=None):
     name_lower = (fish_obj.fish_name or '').lower()
     cat_lower = (fish_obj.category or 'saltwater').lower()
 
-    small_pelagics = ['galunggong', 'tamban', 'tunsoy', 'tulingan', 'alumahan', 'burao', 'sardinas', 'matambaka', 'salay-salay']
-    large_pelagics = ['tambakol', 'yellowfin', 'tuna', 'tanigue', 'dorado', 'bariles', 'malasugi']
+    small_pelagics = ['galunggong', 'tamban', 'tunsoy', 'tulingan', 'alumahan', 'burao', 'dilis', 'sardinas', 'matambaka', 'salay-salay']
+    large_pelagics = ['tambakol', 'yellowfin', 'tuna', 'gulyasan', 'tanigue', 'talakitok', 'torcillo', 'dorado', 'bariles', 'malasugi']
     freshwater_list = ['bangus', 'tilapia', 'hito', 'pla-pla', 'ayungin', 'karpa', 'dalag']
 
     if cat_lower == 'freshwater' or any(k in name_lower for k in freshwater_list):
@@ -721,13 +798,27 @@ def get_price_forecast(request, fish_id):
     near_pct = round((near_v / tot_orig_v) * 100.0, 1)
     distant_pct = round(100.0 - near_pct, 1)
 
-    # 5-Year Inflation Summary (2022 vs 2026 average price)
-    p2022_val = FishPrice.objects.filter(fish_id=fish_id, market_date__year=2022).aggregate(a=Avg('price_per_kilo'))['a']
-    p2026_val = FishPrice.objects.filter(fish_id=fish_id, market_date__year=2026).aggregate(a=Avg('price_per_kilo'))['a']
-    p2022_num = round(float(p2022_val), 2) if p2022_val else round(latest_actual_price * 0.865, 2)
-    p2026_num = round(float(p2026_val), 2) if p2026_val else latest_actual_price
-    cum_inf_pct = round(((p2026_num - p2022_num) / max(1.0, p2022_num)) * 100.0, 1)
-    ann_inf_pct = round(cum_inf_pct / 4.0, 2)
+    # Multi-Year PFDA-LFPC Price Progression Summary (earliest recorded year vs latest year)
+    yr_avgs = list(
+        FishPrice.objects.filter(fish_id=fish_id)
+        .values('market_date__year')
+        .annotate(a=Avg('price_per_kilo'))
+        .order_by('market_date__year')
+    )
+    if len(yr_avgs) >= 2:
+        base_yr = yr_avgs[0]['market_date__year']
+        end_yr = yr_avgs[-1]['market_date__year']
+        p_base_num = round(float(yr_avgs[0]['a']), 2)
+        p_end_num = round(float(yr_avgs[-1]['a']), 2)
+        span_yrs = max(1, end_yr - base_yr)
+    else:
+        base_yr, end_yr, span_yrs = 2023, today.year, max(1, today.year - 2023)
+        p_base_num = round(latest_actual_price * 0.92, 2)
+        p_end_num = latest_actual_price
+    cum_inf_pct = round(((p_end_num - p_base_num) / max(1.0, p_base_num)) * 100.0, 1)
+    ann_inf_pct = round(cum_inf_pct / span_yrs, 2)
+    ann_sign = "+" if ann_inf_pct >= 0 else ""
+    cum_sign = "+" if cum_inf_pct >= 0 else ""
 
     weather_impact_summary = {
         "location": "PFDA Lucena Fish Port Complex (13.9038° N, 121.6214° E)",
@@ -740,11 +831,11 @@ def get_price_forecast(request, fish_id):
         "lunar_window": tomorrow_lunar["fishing_window"],
         "supply_demand_summary": f"{latest_actual_supply:,} kg/day supply vs. {daily_demand_target_kg:,} kg target ({proj_sufficiency_pct}% {proj_sufficiency_status})",
         "origin_summary": f"Top: {top_origin} ({near_pct}% Near-Port Local / {distant_pct}% Distant Regional)",
-        "inflation_summary": f"+{ann_inf_pct}%/yr (2022 Avg ₱{p2022_num:.2f} → 2026 Avg ₱{p2026_num:.2f}/kg, +{cum_inf_pct}% 5-Yr)",
+        "inflation_summary": f"{ann_sign}{ann_inf_pct}%/yr ({base_yr} Avg ₱{p_base_num:.2f} → {end_yr} Avg ₱{p_end_num:.2f}/kg, {cum_sign}{cum_inf_pct}%)",
         "methodology": (
             "Integrates 4 key market price drivers: (1) Lunar Cycle (night superlight catch efficiency), "
             "(2) Supply vs. Lucena City PSA Population Demand, (3) Origin Transport Distance, and "
-            "(4) 5-Year Historical Inflation (2022–2026), combined with 7-day PFDA Dalahican coastal weather."
+            f"(4) Official PFDA-LFPC Multi-Year Price Progression ({base_yr}–{end_yr}), combined with 7-day PFDA Dalahican coastal weather."
         )
     }
         
@@ -2001,7 +2092,7 @@ def get_public_market_view(request):
             "freshness_tips": "Fresh Sapsap has a natural clear mucus sheen and bright silver color; avoid fish with yellowish belly stains.",
             "texture_taste": "Delicate, sweet, fine-grained white meat that crisps easily when fried whole.",
             "best_dishes": ["Pinangat na Sapsap sa Kamatis", "Crispy Pritong Sapsap", "Paksiw na Sapsap", "Sinigang"],
-            "primary_origin": "Tayabas Bay &Lucena City (Dalahican) Shallows"
+            "primary_origin": "Tayabas Bay & Lucena City (Dalahican) Shallows"
         },
         "tunsoy": {
             "slug": "tunsoy",
@@ -2155,6 +2246,244 @@ def get_public_market_view(request):
             "texture_taste": "Meaty, rich, flaking fillets similar to yellowtail or tuna.",
             "best_dishes": ["Sinigang sa Miso", "Inihaw na Salmon", "Pritong Steak", "Escabeche"],
             "primary_origin": "Lamon Bay & Tayabas Bay"
+        },
+        "alimasag": {
+            "slug": "alimasag",
+            "english_name": "Blue Swimming Crab",
+            "scientific_name": "Portunus pelagicus",
+            "image_url": "/fish/alimasag.svg",
+            "appearance": "Wide, spiny oval carapace patterned with white marbling over blue-grey (males) or mottled olive-brown (females), long slender blue-tinted pincers, and flat paddle-shaped rear swimming legs.",
+            "how_to_distinguish": "Unlike mud crabs (Alimango) which have smooth dark shells and heavy blunt claws, Alimasag has a flatter spiny shell with distinct spots, slender pincers, and bright blue accents.",
+            "distinguishing_features": [
+                "Spiny oval shell mottled with white spots",
+                "Long slender blue pincers (chelipeds)",
+                "Flat paddle-shaped rear swimming legs"
+            ],
+            "freshness_tips": "Pick crabs that feel heavy for their size (indicates full meat and aligue/roe), have all legs firmly attached, and smell cleanly of sea brine with zero ammonia odor.",
+            "texture_taste": "Delicate, flaky, naturally sweet white crabmeat with rich golden crab fat (aligue).",
+            "best_dishes": ["Ginataang Alimasag sa Kalabasa at Sitaw", "Halabos na Alimasag sa Sprite", "Chili Garlic Crab", "Crab & Corn Soup"],
+            "primary_origin": "Tayabas Bay, Pagbilao & Sariaya Coastal Waters"
+        },
+        "gulyasan": {
+            "slug": "gulyasan",
+            "english_name": "Skipjack Tuna",
+            "scientific_name": "Katsuwonus pelamis",
+            "image_url": "/fish/gulyasan.svg",
+            "appearance": "Smooth, streamlined torpedo-shaped tuna with a dark purplish-blue back, gleaming silver flanks, and 4 to 6 prominent dark horizontal stripes running along its lower belly.",
+            "how_to_distinguish": "Easy to distinguish from Tulingan and Tambakol by the bold lengthwise dark stripes along its silvery belly (Tulingan has wavy marks only on the back; Tambakol has bright yellow fins).",
+            "distinguishing_features": [
+                "Smooth, scaleless torpedo-shaped tuna body",
+                "4–6 dark lengthwise stripes on the lower silver belly",
+                "Stiff crescent tail preceded by small finlets"
+            ],
+            "freshness_tips": "Check for firm, resilient body walls (never soft or bruised), bright glossy blue-black skin, vivid crimson gills, and clear flat eyes.",
+            "texture_taste": "Rich, meaty, dark-pink tuna flesh that absorbs vinegar, soy, and coconut milk flavors exceptionally well.",
+            "best_dishes": ["Sinaing na Gulyasan", "Ginataang Gulyasan sa Pechay", "Paksiw na Gulyasan", "Inihaw / Pritong Tuna"],
+            "primary_origin": "Lamon Bay, Ragay Gulf & Tayabas Offshore"
+        },
+        "burao": {
+            "slug": "burao",
+            "english_name": "Short Mackerel / Hasahasa",
+            "scientific_name": "Rastrelliger brachysoma",
+            "image_url": "/fish/burao.svg",
+            "appearance": "Chubby, laterally compressed coastal mackerel with a shimmering blue-green back dotted near the dorsal fin, mirror-silver flanks, and a yellowish forked tail.",
+            "how_to_distinguish": "Shorter and noticeably deeper/wider in body height than Alumahan (Long-Jawed Mackerel), with a rounder belly profile and softer iridescent silver sides.",
+            "distinguishing_features": [
+                "Shorter, deeper body than Alumahan",
+                "Row of faint dark dots along the teal-green back",
+                "Bright silver sides and yellowish forked tail"
+            ],
+            "freshness_tips": "Ensure the belly is firm and unbroken, eyes are bright and clear, and skin gleams with an intact blue-silver metallic sheen.",
+            "texture_taste": "Tender, juicy, mildly oily flesh beloved across Quezon households for daily frying and stewing.",
+            "best_dishes": ["Pritong Burao", "Paksiw sa Kamias", "Pinangat sa Kamatis", "Tinapa / Daing"],
+            "primary_origin": "Tayabas Bay, Pagbilao & Lucena Waters"
+        },
+        "saramulyete": {
+            "slug": "saramulyete",
+            "english_name": "Sulphur Goatfish (Manitis)",
+            "scientific_name": "Upeneus sulphureus",
+            "image_url": "/fish/saramulyete.svg",
+            "appearance": "Small reddish-pink to coppery bottom fish highlighted by two bright golden-yellow horizontal flank stripes, a black tip on its first dorsal fin, and two sensory chin whiskers (barbels).",
+            "how_to_distinguish": "Look right under the chin: Saramulyete (locally called Manitis in Lucena) always has a pair of movable yellow chin barbels used to probe sandy seabeds, plus a black-tipped front dorsal fin.",
+            "distinguishing_features": [
+                "Pair of distinct chin whiskers (barbels)",
+                "Rose-pink body with two bright yellow stripes",
+                "Black tip on the first triangular dorsal fin"
+            ],
+            "freshness_tips": "Look for vibrant pinkish-gold coloration, intact chin barbels, firm bodies, and shiny clear eyes.",
+            "texture_taste": "Sweet, delicate, slightly shellfish-like white flesh that turns irresistibly crispy when fried.",
+            "best_dishes": ["Crispy Pritong Manitis", "Paksiw sa Suka", "Pinangat sa Kamatis at Luya", "Escabeche"],
+            "primary_origin": "Tayabas Bay & Dalahican Sandy Grounds"
+        },
+        "torcillo": {
+            "slug": "torcillo",
+            "english_name": "Pickhandle Barracuda",
+            "scientific_name": "Sphyraena jello",
+            "image_url": "/fish/torcillo.svg",
+            "appearance": "Long, slender, pike-shaped silver predator with a pointed head, jutting lower jaw lined with sharp canine teeth, faint dark vertical chevron bars along the upper side, and two widely separated dorsal fins.",
+            "how_to_distinguish": "Easily recognized by its long cylindrical body, sharp pointed snout with visible fang teeth, and two small dorsal fins spaced far apart.",
+            "distinguishing_features": [
+                "Elongated, streamlined silver pike-like body",
+                "Pointed protruding lower jaw with sharp teeth",
+                "Two widely spaced dorsal fins and dark upper bars"
+            ],
+            "freshness_tips": "Choose Torcillo with bright glassy eyes, tight smooth silver scales, firm cylindrical body, and red gills.",
+            "texture_taste": "Clean, mild, firm white fillets with very few small bones, making it ideal for steaks and sinigang.",
+            "best_dishes": ["Pritong Torcillo Steak", "Sinigang na Torcillo", "Inihaw na Torcillo", "Sweet & Sour Fillet"],
+            "primary_origin": "Tayabas Bay, Atimonan & Ragay Gulf"
+        },
+        "siga": {
+            "slug": "siga",
+            "english_name": "Purple-Spotted Bigeye / Bullseye",
+            "scientific_name": "Priacanthus tayenus",
+            "image_url": "/fish/siga.svg",
+            "appearance": "Vivid crimson-red oval reef fish famous for its huge glowing ruby-red eyes, tough sandpaper-like rough scales, dark-spotted pelvic fins, and a crescent tail with pointed tips.",
+            "how_to_distinguish": "Unmistakable in the wet market thanks to its oversized glossy red eyes and bright scarlet skin that feels rough like fine sandpaper to the touch.",
+            "distinguishing_features": [
+                "Extra-large bright crimson eyes (Bigeye)",
+                "Vivid scarlet-red skin with rough scales",
+                "Deep oval body and crescent-shaped tail"
+            ],
+            "freshness_tips": "Its skin should be bright crimson (not faded pink), eyes crystal clear and bulging, and flesh very firm.",
+            "texture_taste": "Sweet, firm, snow-white meat—locals typically peel the tough red skin off right after steaming or grilling.",
+            "best_dishes": ["Steamed Siga with Calamansi & Toyo", "Inihaw na Siga", "Sinigang sa Miso", "Pritong Siga"],
+            "primary_origin": "Ragay Gulf, Polillo & Lamon Bay Reefs"
+        },
+        "tulingan": {
+            "slug": "tulingan",
+            "english_name": "Frigate Tuna",
+            "scientific_name": "Auxis thazard",
+            "image_url": "/fish/tulingan.svg",
+            "appearance": "Plump, bullet-shaped small tuna with a dark bluish-black scaleless back patterned with wavy dark oblique bars behind the first dorsal fin and a clean, unstriped silvery-white belly.",
+            "how_to_distinguish": "Unlike Gulyasan (which has stripes on its belly), Tulingan has a completely plain white belly and wavy mackerel-like dark markings strictly on its upper rear back.",
+            "distinguishing_features": [
+                "Plump, bullet-shaped smooth body",
+                "Wavy dark bars strictly on the upper rear back",
+                "Plain silvery-white belly without stripes"
+            ],
+            "freshness_tips": "Check that the belly is tight and firm (never split or mushy), skin is glossy dark blue, and gills are bright dark red.",
+            "texture_taste": "Rich, hearty, meaty tuna flavor—the undisputed star of Quezon's iconic slow-braised Sinaing na Tulingan.",
+            "best_dishes": ["Sinaing na Tulingan sa Kamias", "Ginataang Tulingan", "Paksiw na Tulingan", "Tulingan Adobo"],
+            "primary_origin": "Tayabas Bay, Batangas Coast & Ragay Gulf"
+        },
+        "talakitok": {
+            "slug": "talakitok",
+            "english_name": "Giant Trevally / Cavalla",
+            "scientific_name": "Caranx ignobilis",
+            "image_url": "/fish/talakitok.svg",
+            "appearance": "Deep, strongly compressed metallic silver-grey game fish with a steep curved forehead, long sickle-shaped pectoral and second dorsal fins, a wide forked tail, and strong bony scutes near the tail base.",
+            "how_to_distinguish": "Identified by its steep rounded forehead, broad deep silver flanks, long curved sickle fins, and prominent armored bony ridge (scutes) right before the tail.",
+            "distinguishing_features": [
+                "Deep metallic silver body with steep forehead",
+                "Long sickle-shaped pectoral and dorsal fins",
+                "Prominent bony lateral scutes near the tail"
+            ],
+            "freshness_tips": "Look for clear bright eyes, mirror-silver skin without dull grey patches, vivid red gills, and dense firm flesh.",
+            "texture_taste": "Premium, meaty, moderately firm white steaks with a rich, clean oceanic flavor.",
+            "best_dishes": ["Sinigang na Ulo ng Talakitok", "Inihaw na Talakitok", "Steamed Talakitok in Garlic-Soy", "Escabeche"],
+            "primary_origin": "Lamon Bay, Polillo Strait & Pagbilao Waters"
+        },
+        "tamban": {
+            "slug": "tamban",
+            "english_name": "Bali Sardine / Herring (Tunsoy)",
+            "scientific_name": "Sardinella lemuru",
+            "image_url": "/fish/tamban.svg",
+            "appearance": "Small, slender coastal sardine with a metallic blue-green back, faint golden lateral sheen, bright silver flanks, a single central dorsal fin, and a sharp saw-toothed belly keel.",
+            "how_to_distinguish": "Affordable, compact schooling sardine with a single central dorsal fin and finely serrated belly edge—closely related to Tunsoy and slightly slimmer.",
+            "distinguishing_features": [
+                "Slender blue-green back and bright silver flanks",
+                "Single dorsal fin right in the middle of the back",
+                "Sharp serrated belly keel (scutes)"
+            ],
+            "freshness_tips": "Choose firm, shiny fish with intact silver scales, clear eyes, and unbroken bellies.",
+            "texture_taste": "Flavorful, savory sardine meat rich in omega-3 fatty acids and calcium.",
+            "best_dishes": ["Crispy Pritong Tamban", "Spanish-Style Bottled Sardines", "Paksiw sa Suka", "Tuyo / Tinapa"],
+            "primary_origin": "Tayabas Bay, Sariaya & Dalahican Coast"
+        },
+        "tahong": {
+            "slug": "tahong",
+            "english_name": "Asian Green Mussel",
+            "scientific_name": "Perna viridis",
+            "image_url": "/fish/tahong.svg",
+            "appearance": "Smooth, elongated teardrop-shaped bivalve shellfish with glossy dark olive-brown shells rimmed in bright emerald green along the outer growing edge.",
+            "how_to_distinguish": "Unmistakable pointed green-rimmed mussel shells; inside, fresh meat ranges from creamy white to rich golden-orange.",
+            "distinguishing_features": [
+                "Smooth elongated teardrop-shaped twin shells",
+                "Signature bright emerald-green outer shell rim",
+                "Plump cream-to-orange meat anchored by a beard"
+            ],
+            "freshness_tips": "Shells must be tightly closed (or snap shut when tapped), feel heavy, and smell cleanly of fresh seawater—discard any cracked or wide-open dead shells.",
+            "texture_taste": "Plump, briny-sweet, tender shellfish meat that pairs wonderfully with ginger, garlic, and butter.",
+            "best_dishes": ["Tinolang Tahong sa Luya at Malunggay", "Baked Cheesy Garlic Tahong", "Adobong Tahong", "Ginataang Tahong"],
+            "primary_origin": "Pagbilao Bay, Padre Burgos & Quezon Mussel Farms"
+        },
+        "kanuping": {
+            "slug": "kanuping",
+            "english_name": "Pink-Ear Emperor Fish",
+            "scientific_name": "Lethrinus lentjan",
+            "image_url": "/fish/kanuping.svg",
+            "appearance": "Moderately deep silvery-olive reef fish featuring a long sloped pointed snout, thick lips, a signature bright red-pink edge along the gill cover and pectoral fin base, and reddish fin margins.",
+            "how_to_distinguish": "Look at the head and gill cover: Kanuping has a distinctively long scaleless cheek/snout and a bright rosy-red trim along the back edge of its gill plate.",
+            "distinguishing_features": [
+                "Long sloped pointed snout with fleshy lips",
+                "Bright pink-red trim along the gill cover edge",
+                "Silvery-olive scales with faint white centers"
+            ],
+            "freshness_tips": "Check for bright pink gill margins, glossy tight scales, clear eyes, and firm resilient fillets.",
+            "texture_taste": "Clean, sweet, medium-firm white reef-fish meat prized for soups and grilling.",
+            "best_dishes": ["Sinigang na Kanuping", "Inihaw na Kanuping", "Steamed with Ginger & Scallions", "Pritong Kanuping"],
+            "primary_origin": "Polillo Islands, Pagbilao Reefs & Ragay Gulf"
+        },
+        "dalagang bukid": {
+            "slug": "dalagang-bukid",
+            "english_name": "Redbelly Yellowtail Fusilier",
+            "scientific_name": "Caesio cuning",
+            "image_url": "/fish/dalagang-bukid.svg",
+            "appearance": "Striking reef-schooling fish with a metallic sky-blue upper front body transitioning smoothly into a bright canary-yellow rear back and deeply forked yellow tail, paired with a rosy-white lower belly.",
+            "how_to_distinguish": "One of the prettiest fish at the port: instantly spotted by its electric blue-and-yellow two-tone color split and rosy pinkish underside.",
+            "distinguishing_features": [
+                "Metallic sky-blue head and front back",
+                "Bright canary-yellow rear back and deeply forked tail",
+                "Soft rosy-pink blush along the lower belly"
+            ],
+            "freshness_tips": "Look for vivid blue and bright yellow colors (dull fading indicates age), clear bright eyes, and firm plump flanks.",
+            "texture_taste": "Tender, mildly sweet, flaky white flesh that holds its shape cleanly in soups and sweet-and-sour sauces.",
+            "best_dishes": ["Sweet & Sour Dalagang Bukid (Escabeche)", "Sinigang na Dalagang Bukid", "Pritong Dalagang Bukid", "Sarciado"],
+            "primary_origin": "Polillo Strait, Lamon Bay & Pagbilao Reefs"
+        },
+        "sugpo": {
+            "slug": "sugpo",
+            "english_name": "Giant Black Tiger Prawn",
+            "scientific_name": "Penaeus monodon",
+            "image_url": "/fish/sugpo.svg",
+            "appearance": "Large, heavy-bodied premium prawn encased in a dark slate-grey to olive-green shell marked by bold alternating black and cream-gold tiger stripes across its thick curved tail segments.",
+            "how_to_distinguish": "Much larger and heavier than regular white shrimp (Hipon Banamy/Suahe), easily identified by its dark greenish-black shell with distinct bold tiger bands.",
+            "distinguishing_features": [
+                "Jumbo heavy dark slate-grey carapace",
+                "Bold alternating black and cream tiger stripes",
+                "Long sweeping antennae and dark-fringed tail fan"
+            ],
+            "freshness_tips": "Choose Sugpo with tightly attached heads (no dark leaking fluid), crisp glossy shells, and firm meaty tails.",
+            "texture_taste": "Rich, meaty, snapping-firm lobster-like sweetness—a centerpiece seafood for celebrations.",
+            "best_dishes": ["Buttered Garlic Sugpo", "Inihaw na Sugpo", "Sinigang na Sugpo", "Halabos / Sweet Chili Prawns"],
+            "primary_origin": "Pagbilao, Sariaya & Quezon Brackish Aquaculture Ponds"
+        },
+        "tanigue": {
+            "slug": "tanigue",
+            "english_name": "Narrow-Barred Spanish Mackerel",
+            "scientific_name": "Scomberomorus commerson",
+            "image_url": "/fish/tanigue.svg",
+            "appearance": "Large, elongated sleek pelagic mackerel with an iridescent blue-grey back, mirror-silver flanks crossed by dozens of narrow wavy vertical dark bars, a pointed toothed snout, and small finlets before a wide forked tail.",
+            "how_to_distinguish": "Immediately recognizable in steak or whole form by its long slender silver silhouette patterned with vertical wavy zebra-like stripes and smooth almost scaleless skin.",
+            "distinguishing_features": [
+                "Long sleek silver-blue pelagic body",
+                "Dozens of wavy vertical dark bars along the flanks",
+                "Sharp pointed snout and row of rear tail finlets"
+            ],
+            "freshness_tips": "For whole fish, check for bright silver-blue skin and clear eyes; for steaks, look for glossy, pearly-white to light-pink dense meat with zero sour smell.",
+            "texture_taste": "Firm, meaty, buttery steak-grade white flesh with very few bones—prized for kinilaw and pan-searing.",
+            "best_dishes": ["Kinilaw na Tanigue", "Bistek / Pan-Seared Tanigue Steak", "Sinigang sa Miso", "Inihaw na Tanigue"],
+            "primary_origin": "Lamon Bay, Infanta & Ragay Gulf Offshore"
         }
     }
 
@@ -2192,7 +2521,12 @@ def get_public_market_view(request):
         fl = (fish.fish_name or '').lower()
         guide_key = "galunggong"
         for k in SPECIES_CONSUMER_GUIDE:
-            if k in fl or (k == "tambakol" and "tuna" in fl):
+            if (
+                k in fl
+                or (k == "tambakol" and "tuna" in fl)
+                or (k == "saramulyete" and "manitis" in fl)
+                or (k == "tamban" and "tunsoy" in fl)
+            ):
                 guide_key = k
                 break
         guide = SPECIES_CONSUMER_GUIDE[guide_key]
@@ -2769,12 +3103,58 @@ class RetailerViewSet(viewsets.ModelViewSet):
     serializer_class = RetailerSerializer
     permission_classes = [IsAdminOrStaffOrReadOnly]
 
+    @staticmethod
+    def _broadcast_stall_update(stall_number, action_name="updated"):
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    "market_updates",
+                    {
+                        "type": "broadcast_update",
+                        "data": {
+                            "type": "STALL_UPDATE",
+                            "stall_number": stall_number,
+                            "action": action_name
+                        }
+                    }
+                )
+        except Exception as e:
+            print(f"Stall WS broadcast warning: {e}")
+
+    @staticmethod
+    def _record_stall_history(retailer, stall_code, reason_str):
+        from django.db import connection
+        old_owner = (
+            f"{retailer.user.first_name or ''} {retailer.user.last_name or ''}".strip()
+            if retailer.user else ""
+        ) or (retailer.user.username if retailer.user else "Previous Stall Operator")
+        old_reg_date = str(retailer.registration_date or '2024-01-15')
+        today_str = date.today().strftime('%Y-%m-%d')
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("""
+                    INSERT INTO api_stall_ownership_history
+                    (retailer_id, stall_number, previous_owner_name, previous_business_name, contact_number, start_date, end_date, transfer_reason)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """, [
+                    retailer.id,
+                    stall_code,
+                    old_owner,
+                    retailer.business_name,
+                    retailer.contact_number,
+                    old_reg_date,
+                    today_str,
+                    reason_str
+                ])
+        except Exception as e:
+            print(f"Stall history log warning: {e}")
+
     def partial_update(self, request, *args, **kwargs):
         instance = self.get_object()
         old_business = instance.business_name
-        old_stall = instance.stall_number
-        old_contact = instance.contact_number
-        old_reg_date = str(instance.registration_date or '2024-01-15')
+        old_stall = (instance.stall_number or '').strip().upper()
+        old_status = (instance.status or 'Active').strip()
         old_owner = (
             f"{instance.user.first_name or ''} {instance.user.last_name or ''}".strip()
             if instance.user else ""
@@ -2783,31 +3163,32 @@ class RetailerViewSet(viewsets.ModelViewSet):
         new_owner_name = (request.data.get('owner_name') or '').strip()
         transfer_reason = (request.data.get('transfer_reason') or '').strip()
         record_transfer = bool(request.data.get('record_transfer'))
-        new_business = (request.data.get('business_name') or old_business).strip()
+        target_stall = (request.data.get('stall_number') or old_stall).strip().upper()
+        target_status = (request.data.get('status') or old_status).strip()
 
-        # If admin/staff is transferring ownership or changing the owner/business name with record_transfer
-        if record_transfer or (new_owner_name and new_owner_name.lower() != old_owner.lower()):
-            from django.db import connection
-            today_str = date.today().strftime('%Y-%m-%d')
-            reason_str = transfer_reason or "Reassigned / Ownership Transferred by Port Admin"
-            try:
-                with connection.cursor() as cursor:
-                    cursor.execute("""
-                        INSERT INTO api_stall_ownership_history
-                        (retailer_id, stall_number, previous_owner_name, previous_business_name, contact_number, start_date, end_date, transfer_reason)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                    """, [
-                        instance.id,
-                        old_stall,
-                        old_owner,
-                        old_business,
-                        old_contact,
-                        old_reg_date,
-                        today_str,
-                        reason_str
-                    ])
-            except Exception as e:
-                print(f"Stall history log warning: {e}")
+        # Prevent assigning or reactivating a retailer onto an already-occupied stall
+        if target_status.lower() == 'active' and target_stall:
+            conflict = Retailer.objects.filter(
+                status__iexact='Active',
+                stall_number__iexact=target_stall
+            ).exclude(id=instance.id).first()
+            if conflict:
+                return Response(
+                    {
+                        "error": f"Stall {target_stall} is already occupied by {conflict.business_name}. Please vacate Stall {target_stall} first or choose a vacant stall."
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # If admin/staff is transferring ownership or changing owner/business or vacating via Inactive status
+        becoming_inactive = (old_status.lower() == 'active' and target_status.lower() == 'inactive')
+        if record_transfer or (new_owner_name and new_owner_name.lower() != old_owner.lower()) or becoming_inactive:
+            reason_str = transfer_reason or (
+                "Stall Vacated / Set Inactive by Port Admin"
+                if becoming_inactive
+                else "Reassigned / Ownership Transferred by Port Admin"
+            )
+            self._record_stall_history(instance, old_stall, reason_str)
 
         if new_owner_name and instance.user:
             parts = new_owner_name.split(None, 1)
@@ -2815,11 +3196,73 @@ class RetailerViewSet(viewsets.ModelViewSet):
             instance.user.last_name = parts[1] if len(parts) > 1 else ""
             instance.user.save()
 
-        return super().partial_update(request, *args, **kwargs)
+        response = super().partial_update(request, *args, **kwargs)
+
+        if becoming_inactive:
+            Inventory.objects.filter(retailer=instance).update(
+                availability_status='Out of Stock',
+                stock_quantity=0
+            )
+
+        if target_stall != old_stall or target_status.lower() != old_status.lower():
+            self._broadcast_stall_update(
+                target_stall or old_stall,
+                "vacated" if becoming_inactive else "updated"
+            )
+
+        return response
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAdminOrStaffOrReadOnly])
+    def vacate(self, request, pk=None):
+        if not request.user.is_authenticated or request.user.role not in ['admin', 'staff']:
+            return Response({"error": "Only Admin or Port Staff can vacate a stall."}, status=status.HTTP_403_FORBIDDEN)
+
+        instance = self.get_object()
+        stall_code = (instance.stall_number or '').strip().upper()
+        reason_str = (request.data.get('reason') or '').strip() or "Stall Vacated / Surrendered to Port Admin"
+
+        # Vacate this retailer plus any legacy duplicate active rows sharing the same stall code
+        active_on_stall = list(
+            Retailer.objects.filter(status__iexact='Active', stall_number__iexact=stall_code).select_related('user')
+        )
+        if instance.status.lower() == 'active' and all(r.id != instance.id for r in active_on_stall):
+            active_on_stall.append(instance)
+
+        if not active_on_stall:
+            return Response(
+                {
+                    "status": "already_vacant",
+                    "stall_number": stall_code,
+                    "retailer_id": instance.id,
+                    "message": f"Stall {stall_code} is already vacant."
+                }
+            )
+
+        for r in active_on_stall:
+            self._record_stall_history(r, stall_code, reason_str)
+            r.status = 'Inactive'
+            r.save(update_fields=['status'])
+            Inventory.objects.filter(retailer=r).update(
+                availability_status='Out of Stock',
+                stock_quantity=0
+            )
+
+        self._broadcast_stall_update(stall_code, "vacated")
+
+        return Response({
+            "status": "vacated",
+            "stall_number": stall_code,
+            "retailer_id": instance.id,
+            "vacated_count": len(active_on_stall),
+            "message": f"Stall {stall_code} is now vacant and available for new retailer applications."
+        })
 
     @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
     def available_stalls(self, request):
-        taken_stalls = Retailer.objects.values_list('stall_number', flat=True)
+        taken_stalls = {
+            (s or '').strip().upper()
+            for s in Retailer.objects.filter(status__iexact='Active').values_list('stall_number', flat=True)
+        }
         all_stalls = [f"F{i:02d}" for i in range(1, 31)]
         available = [s for s in all_stalls if s not in taken_stalls]
         return Response(available)
@@ -2855,12 +3298,12 @@ class RetailerViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
 class FishPriceViewSet(viewsets.ModelViewSet):
-    queryset = FishPrice.objects.select_related('fish', 'retailer').all()
+    queryset = FishPrice.objects.select_related('fish', 'retailer', 'created_by').all()
     serializer_class = FishPriceSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly, IsRetailerOwnerOrAdmin]
 
     def get_queryset(self):
-        queryset = FishPrice.objects.select_related('fish', 'retailer').all()
+        queryset = FishPrice.objects.select_related('fish', 'retailer', 'created_by').all()
         
         # Ensure detail views (like update and delete) can access any price, not just today's
         if self.action in ['retrieve', 'update', 'partial_update', 'destroy']:
@@ -2873,10 +3316,11 @@ class FishPriceViewSet(viewsets.ModelViewSet):
             else:
                 queryset = queryset.filter(retailer__stall_number__iexact=retailer_filter)
 
+        all_dates = self.request.query_params.get('all_dates') == 'true'
         market_date = self.request.query_params.get('date')
         if market_date:
             queryset = queryset.filter(market_date=market_date)
-        elif self.request.query_params.get('mine') != 'true' and 'date' not in self.request.query_params:
+        elif not all_dates and self.request.query_params.get('mine') != 'true' and 'date' not in self.request.query_params:
             latest_price = queryset.order_by('-market_date').first()
             if latest_price:
                 queryset = queryset.filter(market_date=latest_price.market_date)
@@ -2902,30 +3346,96 @@ class FishPriceViewSet(viewsets.ModelViewSet):
                 return queryset.filter(retailer=retailer).order_by('-market_date', '-id')[:200]
             except Retailer.DoesNotExist:
                 return queryset.none()
+
+        if all_dates and retailer_filter:
+            return queryset.order_by('-market_date', '-id')[:200]
                 
         return queryset.order_by('-market_date', '-id')
 
-    def perform_create(self, serializer):
-        # 1. Automatically assign retailer if the user is a retailer (Security/UX)
-        if self.request.user.role == 'retailer':
-            try:
-                retailer = Retailer.objects.get(user=self.request.user)
-                instance = serializer.save(created_by=self.request.user, retailer=retailer)
-            except Retailer.DoesNotExist:
-                instance = serializer.save(created_by=self.request.user)
-        else:
-            instance = serializer.save(created_by=self.request.user)
-
-        # 2. Recalculate 30-day moving average price for the species
-        fish = instance.fish
+    @staticmethod
+    def _recalculate_fish_avg(fish):
+        if not fish:
+            return
         thirty_days_ago = date.today() - timedelta(days=30)
         avg = FishPrice.objects.filter(
             fish=fish, market_date__gte=thirty_days_ago
         ).aggregate(Avg('price_per_kilo'))['price_per_kilo__avg']
-        
         if avg:
             fish.average_price = round(avg, 2)
-            fish.save()
+            fish.save(update_fields=['average_price'])
+
+    def _notify_retailer_if_assisted(self, instance, action_verb):
+        user = getattr(self.request, 'user', None)
+        if not user or not user.is_authenticated or user.role not in ['staff', 'admin']:
+            return
+        retailer = getattr(instance, 'retailer', None)
+        if not retailer or not retailer.user_id or retailer.user_id == user.id:
+            return
+
+        actor_name = f"{user.first_name or ''} {user.last_name or ''}".strip() or user.username
+        actor_label = "Port Staff" if user.role == 'staff' else "Port Admin"
+        fish_name = instance.fish.fish_name if instance.fish else "Fish Listing"
+        stall = retailer.stall_number or "Stall"
+        biz = retailer.business_name or f"Stall {stall}"
+        price_val = float(instance.price_per_kilo or 0)
+        qty_val = int(instance.quantity_available or 0)
+
+        if action_verb == "removed":
+            msg = f"{actor_name} ({actor_label}) removed {fish_name} from your stall ({stall} — {biz})."
+        else:
+            status_note = "Out of Stock" if qty_val <= 0 else (f"Low Stock, {qty_val} kg" if qty_val < 50 else f"{qty_val} kg available")
+            msg = f"{actor_name} ({actor_label}) {action_verb} {fish_name} at Stall {stall} ({biz}): ₱{price_val:.2f}/kg ({status_note})."
+
+        try:
+            Notification.objects.create(
+                user=retailer.user,
+                title=f"Stall {stall} Updated by {actor_label}",
+                message=msg,
+                notification_type="price_update"
+            )
+        except Exception as e:
+            print(f"Assisted stall notification warning: {e}")
+
+    def perform_create(self, serializer):
+        from rest_framework.exceptions import ValidationError, PermissionDenied
+        user = self.request.user
+        if user.role not in ['retailer', 'staff', 'admin']:
+            raise PermissionDenied("Only retailers, port staff, or admins can manage stall fish listings.")
+
+        # 1. Automatically assign retailer if the user is a retailer (Security/UX)
+        if user.role == 'retailer':
+            try:
+                retailer = Retailer.objects.get(user=user)
+                instance = serializer.save(created_by=user, retailer=retailer)
+            except Retailer.DoesNotExist:
+                raise ValidationError({"retailer": "No retailer stall profile linked to this account."})
+        else:
+            target_retailer = serializer.validated_data.get('retailer')
+            if not target_retailer:
+                raise ValidationError({"retailer": "Please select an active retailer stall before adding fish."})
+            if (target_retailer.status or '').lower() != 'active':
+                raise ValidationError({
+                    "retailer": f"Stall {target_retailer.stall_number} is currently vacant/inactive. Please choose an active stall."
+                })
+            instance = serializer.save(created_by=user)
+
+        # 2. Recalculate 30-day moving average price for the species
+        self._recalculate_fish_avg(instance.fish)
+
+        # 3. Notify retailer when Port Staff / Admin updates their stall on their behalf
+        self._notify_retailer_if_assisted(instance, "added")
+
+    def perform_update(self, serializer):
+        user = self.request.user
+        instance = serializer.save(created_by=user)
+        self._recalculate_fish_avg(instance.fish)
+        self._notify_retailer_if_assisted(instance, "updated")
+
+    def perform_destroy(self, instance):
+        fish = instance.fish
+        self._notify_retailer_if_assisted(instance, "removed")
+        instance.delete()
+        self._recalculate_fish_avg(fish)
 
 class FishingLocationViewSet(viewsets.ModelViewSet):
     queryset = FishingLocation.objects.all()
@@ -2969,20 +3479,134 @@ class SupplySourceViewSet(viewsets.ModelViewSet):
                 return Response(serializer.data)
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+    @staticmethod
+    def _haversine_km(lat1, lng1, lat2, lng2):
+        r = 6371.0
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp = math.radians(lat2 - lat1)
+        dl = math.radians(lng2 - lng1)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * r * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1 - a)))
+
+    @staticmethod
+    def _get_live_sessions():
+        sessions = cache.get("fishledger_live_gps_sessions") or {}
+        now_ts = time.time()
+        # Auto-expire sessions with no ping in the last 3 minutes
+        active = {
+            k: v for k, v in sessions.items()
+            if (now_ts - float(v.get("updated_ts", 0))) <= 180
+        }
+        if len(active) != len(sessions):
+            cache.set("fishledger_live_gps_sessions", active, timeout=3600)
+        return active
+
+    @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
+    def live_sessions(self, request):
+        active = self._get_live_sessions()
+        ordered = sorted(active.values(), key=lambda x: x.get("updated_ts", 0), reverse=True)
+        return Response(ordered)
+
     @action(detail=True, methods=['post'])
     def update_location(self, request, pk=None):
         boat = self.get_object()
+        action_type = str(request.data.get('action') or 'update').lower()
+        is_live = request.data.get('is_live', True)
+
+        # Handle explicit GPS tracking stop
+        if action_type == 'stop' or is_live is False:
+            sessions = self._get_live_sessions()
+            sessions.pop(str(boat.id), None)
+            cache.set("fishledger_live_gps_sessions", sessions, timeout=3600)
+            try:
+                channel_layer = get_channel_layer()
+                if channel_layer:
+                    async_to_sync(channel_layer.group_send)(
+                        "market_updates",
+                        {
+                            "type": "broadcast_update",
+                            "data": {
+                                "type": "LIVE_GPS_STOPPED",
+                                "id": boat.id,
+                                "name": boat.boat_name or boat.supplier_name,
+                            }
+                        }
+                    )
+            except Exception as e:
+                print(f"WS Vessel Stop Broadcast Warning: {e}")
+            return Response({"status": "Live GPS stopped"})
+
         lat = request.data.get('lat')
         lng = request.data.get('lng')
         status_val = request.data.get('status')
-        
-        if lat is not None: boat.current_lat = lat
-        if lng is not None: boat.current_lng = lng
-        if status_val: boat.status = status_val
-        
+        accuracy = request.data.get('accuracy')
+
+        if lat is not None:
+            boat.current_lat = lat
+        if lng is not None:
+            boat.current_lng = lng
+        if status_val:
+            boat.status = status_val
+
         boat.save()
-        
-        # Broadcast the update to all connected WebSockets safely
+
+        # Calculate real distance, progress percentage, and ETA toward Lucena Fish Port Complex
+        PORT_LAT, PORT_LNG = 13.9038, 121.6214
+        cur_lat = float(boat.current_lat) if boat.current_lat is not None else PORT_LAT
+        cur_lng = float(boat.current_lng) if boat.current_lng is not None else PORT_LNG
+        dist_km = self._haversine_km(cur_lat, cur_lng, PORT_LAT, PORT_LNG)
+
+        sessions = self._get_live_sessions()
+        existing = sessions.get(str(boat.id))
+
+        origin_dist_km = 0.0
+        if boat.fishing_location and boat.fishing_location.latitude and boat.fishing_location.longitude:
+            origin_dist_km = self._haversine_km(
+                float(boat.fishing_location.latitude),
+                float(boat.fishing_location.longitude),
+                PORT_LAT,
+                PORT_LNG
+            )
+
+        if existing and existing.get("start_distance_km"):
+            start_dist_km = max(float(existing["start_distance_km"]), dist_km, 1.5)
+        else:
+            # Give a realistic initial track span so progress advances smoothly toward 100%
+            start_dist_km = max(dist_km * 1.18, origin_dist_km, 2.0)
+
+        if boat.status == 'docked' or dist_km < 0.6:
+            progress_pct = 100.0
+            eta_mins = 0
+        else:
+            raw_pct = (1.0 - (dist_km / max(start_dist_km, 0.1))) * 100.0
+            progress_pct = round(min(98.0, max(8.0, raw_pct)), 1)
+            speed_kmh = 38.0 if boat.supplier_type == 'external' else 18.0
+            eta_mins = max(1, int(round((dist_km / speed_kmh) * 60.0)))
+
+        session_payload = {
+            "id": boat.id,
+            "name": boat.boat_name or boat.supplier_name,
+            "supplier": boat.supplier_name,
+            "contact_number": boat.contact_number or "",
+            "supplier_type": boat.supplier_type or "vessel",
+            "origin": boat.fishing_location.location_name if boat.fishing_location else "Quezon Fishing Ground",
+            "lat": cur_lat,
+            "lng": cur_lng,
+            "status": boat.status,
+            "distance_km": round(dist_km, 2),
+            "start_distance_km": round(start_dist_km, 2),
+            "progress_pct": progress_pct,
+            "eta_mins": eta_mins,
+            "accuracy": accuracy,
+            "updated_at": datetime.now().isoformat(),
+            "updated_ts": time.time(),
+            "is_live": True,
+        }
+
+        sessions[str(boat.id)] = session_payload
+        cache.set("fishledger_live_gps_sessions", sessions, timeout=3600)
+
+        # Broadcast the enriched update to all connected WebSockets safely
         try:
             channel_layer = get_channel_layer()
             if channel_layer:
@@ -2992,20 +3616,14 @@ class SupplySourceViewSet(viewsets.ModelViewSet):
                         "type": "broadcast_update",
                         "data": {
                             "type": "VESSEL_LOCATION_UPDATE",
-                            "id": boat.id,
-                            "name": boat.boat_name or boat.supplier_name,
-                            "supplier": boat.supplier_name,
-                            "origin": boat.fishing_location.location_name if boat.fishing_location else "Unknown",
-                            "lat": float(boat.current_lat) if boat.current_lat else None,
-                            "lng": float(boat.current_lng) if boat.current_lng else None,
-                            "status": boat.status
+                            **session_payload
                         }
                     }
                 )
         except Exception as e:
             print(f"WS Vessel Broadcast Warning: {e}")
-        
-        return Response({"status": "Location updated"})
+
+        return Response({"status": "Location updated", "session": session_payload})
 
 class InventoryViewSet(viewsets.ModelViewSet):
     queryset = Inventory.objects.all()
@@ -3229,31 +3847,257 @@ class AccountApplicationViewSet(viewsets.ModelViewSet):
     queryset = AccountApplication.objects.all().order_by('-created_at')
     serializer_class = AccountApplicationSerializer
 
+    ALL_STALL_CODES = [f"F{i:02d}" for i in range(1, 31)]
+
     def get_permissions(self):
-        if self.action == 'create':
+        if self.action in ['create', 'stall_availability', 'check_status']:
             return [permissions.AllowAny()]
         return [IsAdminUser()]
+
+    @classmethod
+    def _build_stall_availability(cls):
+        active_retailers = Retailer.objects.filter(status__iexact='Active')
+        occupied_map = {}
+        for r in active_retailers:
+            code = (r.stall_number or '').strip().upper()
+            if code in cls.ALL_STALL_CODES and code not in occupied_map:
+                occupied_map[code] = {
+                    'retailer_id': r.id,
+                    'business_name': r.business_name
+                }
+
+        pending_counts = {}
+        for p in AccountApplication.objects.filter(status='pending', requested_role='retailer'):
+            code = (p.preferred_stall or '').strip().upper()
+            if code in cls.ALL_STALL_CODES:
+                pending_counts[code] = pending_counts.get(code, 0) + 1
+
+        stalls = []
+        for code in cls.ALL_STALL_CODES:
+            occ = occupied_map.get(code)
+            stalls.append({
+                'code': code,
+                'occupied': bool(occ),
+                'business_name': occ['business_name'] if occ else None,
+                'pending_applicants': pending_counts.get(code, 0)
+            })
+
+        occupied_count = sum(1 for s in stalls if s['occupied'])
+        return {
+            'total_stalls': len(cls.ALL_STALL_CODES),
+            'occupied_count': occupied_count,
+            'vacant_count': len(cls.ALL_STALL_CODES) - occupied_count,
+            'stalls': stalls
+        }
+
+    @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
+    def stall_availability(self, request):
+        return Response(self._build_stall_availability())
+
+    @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
+    def check_status(self, request):
+        email = (request.query_params.get('email') or '').strip()
+        if not email:
+            return Response({'error': 'Please enter your registered email address.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        app = AccountApplication.objects.filter(email__iexact=email).order_by('-created_at').first()
+        if not app:
+            return Response({'error': 'No application found for this email address.'}, status=status.HTTP_404_NOT_FOUND)
+
+        assigned_stall = None
+        if app.status == 'approved' and app.requested_role == 'retailer':
+            ret = Retailer.objects.filter(email__iexact=app.email).order_by('-id').first()
+            if ret:
+                assigned_stall = ret.stall_number
+
+        slot_obj = AppointmentSlot.objects.filter(date=app.appointment_date).first()
+        time_window = slot_obj.time_window if slot_obj else '8:00 AM - 4:00 PM'
+
+        return Response({
+            'id': app.id,
+            'full_name': app.full_name,
+            'email': app.email,
+            'business_name': app.business_name,
+            'requested_role': app.requested_role,
+            'preferred_stall': app.preferred_stall,
+            'assigned_stall': assigned_stall,
+            'appointment_date': app.appointment_date,
+            'time_window': time_window,
+            'status': app.status,
+            'rejection_reason': app.rejection_reason,
+            'created_at': app.created_at
+        })
+
+    def create(self, request, *args, **kwargs):
+        data = request.data.copy()
+        email = (data.get('email') or '').strip()
+        requested_role = (data.get('requested_role') or 'retailer').strip().lower()
+        business_name = (data.get('business_name') or '').strip()
+        preferred_stall = (data.get('preferred_stall') or '').strip().upper()
+        appt_raw = (data.get('appointment_date') or '').strip()
+
+        # 1. Require a valid, admin-approved open appointment date with available capacity
+        if not appt_raw:
+            return Response(
+                {'detail': 'Please select an available appointment date set by Port Administration.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        try:
+            appt_date = date.fromisoformat(appt_raw)
+        except ValueError:
+            return Response({'detail': 'Invalid appointment date format.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if appt_date < date.today():
+            return Response(
+                {'detail': 'Appointment date cannot be in the past. Please choose an open upcoming date.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        slot = AppointmentSlot.objects.filter(date=appt_date).first()
+        if not slot or not slot.is_open:
+            return Response(
+                {'detail': f'{appt_date.strftime("%b %d, %Y")} is not open for verification appointments. Please pick an available date from the schedule.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        booked_on_date = AccountApplication.objects.filter(
+            appointment_date=appt_date,
+            status__in=['pending', 'approved']
+        ).count()
+        if booked_on_date >= slot.max_slots:
+            return Response(
+                {'detail': f'{appt_date.strftime("%b %d, %Y")} is already fully booked ({booked_on_date}/{slot.max_slots} slots). Please choose another open date.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 2. Prevent duplicate pending application with the same email
+        if email and AccountApplication.objects.filter(email__iexact=email, status='pending').exists():
+            return Response(
+                {'detail': 'You already have a pending application under this email address. Use Check Status to track it.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 3. Enforce vacant stall selection for Retailer applications
+        if requested_role == 'retailer':
+            if not business_name:
+                return Response(
+                    {'detail': 'Please enter your Business / Stall Name.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            availability = self._build_stall_availability()
+            if availability['vacant_count'] <= 0:
+                return Response(
+                    {'detail': 'All 30 market stalls (F01–F30) are currently occupied. Please contact Port Administration.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if preferred_stall:
+                if preferred_stall not in self.ALL_STALL_CODES:
+                    return Response(
+                        {'detail': f'Invalid stall code "{preferred_stall}". Choose a vacant stall between F01 and F30.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                occupied_stall = Retailer.objects.filter(
+                    status__iexact='Active',
+                    stall_number__iexact=preferred_stall
+                ).first()
+                if occupied_stall:
+                    return Response(
+                        {'detail': f'Stall {preferred_stall} is already occupied and cannot be chosen. Please select a vacant stall.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+                data['preferred_stall'] = preferred_stall
+            else:
+                return Response(
+                    {'detail': 'Please choose an available vacant stall.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            data['preferred_stall'] = None
+
+        serializer = self.get_serializer(data=data)
+        serializer.is_valid(raise_exception=True)
+        instance = serializer.save()
+
+        # Broadcast live slot capacity change so open Register/Admin tabs stay in sync
+        AppointmentSlotViewSet._broadcast_slots_update()
+
+        # Broadcast real-time update to Admin Applications page + Admin notification bell
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    "market_updates",
+                    {
+                        "type": "broadcast_update",
+                        "data": {
+                            "type": "NEW_APPLICATION_UPDATE",
+                            "id": instance.id,
+                            "full_name": instance.full_name,
+                            "requested_role": instance.requested_role,
+                            "preferred_stall": instance.preferred_stall
+                        }
+                    }
+                )
+            stall_note = f" (Preferred Stall: {instance.preferred_stall})" if instance.preferred_stall else ""
+            for admin_u in User.objects.filter(role='admin', is_active=True):
+                Notification.objects.create(
+                    user=admin_u,
+                    title=f"New {instance.requested_role.title()} Application",
+                    message=f"{instance.full_name} applied as a {instance.requested_role}{stall_note} — Appointment: {instance.appointment_date}."
+                )
+        except Exception as e:
+            print(f"Application Broadcast/Notify Warning: {e}")
+
+        headers = self.get_success_headers(serializer.data)
+        return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
     @action(detail=True, methods=['post'])
     def approve(self, request, pk=None):
         application = self.get_object()
         if application.status != 'pending':
-            return Response({'error': 'Application is already processed'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': 'Application is already processed.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        stall_number = request.data.get('stall_number', 'TBD')
+        stall_number = None
+        if application.requested_role == 'retailer':
+            stall_number = str(request.data.get('stall_number') or application.preferred_stall or '').strip().upper()
+            if stall_number not in self.ALL_STALL_CODES:
+                return Response(
+                    {'error': 'Please select a valid vacant stall between F01 and F30.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            existing_occupant = Retailer.objects.filter(
+                status__iexact='Active',
+                stall_number__iexact=stall_number
+            ).first()
+            if existing_occupant:
+                return Response(
+                    {'error': f'Stall {stall_number} is already occupied by {existing_occupant.business_name} and cannot be chosen. Please select a vacant stall.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        # Generate clean alphanumeric, guaranteed-unique username
+        name_parts = (application.full_name or '').strip().split()
+        raw_prefix = name_parts[0].lower() if name_parts else 'user'
+        clean_prefix = re.sub(r'[^a-z0-9]', '', raw_prefix)[:10] or 'user'
+        username = f"{clean_prefix}{random.randint(100, 999)}"
+        attempts = 0
+        while User.objects.filter(username=username).exists() and attempts < 25:
+            username = f"{clean_prefix}{random.randint(1000, 9999)}"
+            attempts += 1
 
         temp_password = f"{application.requested_role[:3].lower()}{random.randint(1000, 9999)}!"
-        username = application.full_name.split()[0].lower() + str(random.randint(100, 999))
 
         user = User.objects.create_user(
             username=username,
             password=temp_password,
             email=application.email,
-            first_name=application.full_name.split()[0],
-            last_name=" ".join(application.full_name.split()[1:]) if len(application.full_name.split()) > 1 else "",
+            first_name=name_parts[0] if name_parts else application.full_name,
+            last_name=" ".join(name_parts[1:]) if len(name_parts) > 1 else "",
             phone_number=application.contact_number,
             role=application.requested_role
         )
+        user.encrypted_password = encrypt_secret(temp_password)
+        user.save(update_fields=['encrypted_password'])
 
         if application.requested_role == 'retailer':
             Retailer.objects.create(
@@ -3262,36 +4106,204 @@ class AccountApplicationViewSet(viewsets.ModelViewSet):
                 stall_number=stall_number,
                 contact_number=application.contact_number,
                 email=application.email,
-                address="Lucena Fish Port"
+                address="Lucena Fish Port",
+                status="Active"
             )
+            application.preferred_stall = stall_number
         elif application.requested_role == 'supplier':
-            FishingLocation.objects.get_or_create(location_name="Lucena Bay", defaults={'region':'IV-A', 'province':'Quezon', 'latitude':13.9, 'longitude':121.6})
-            loc = FishingLocation.objects.first()
+            supplier_type = str(request.data.get('supplier_type') or 'vessel').strip().lower()
+            if supplier_type not in ['vessel', 'external']:
+                supplier_type = 'vessel'
+            loc_id = request.data.get('fishing_location')
+            loc = FishingLocation.objects.filter(id=loc_id).first() if loc_id else None
+            if not loc:
+                loc, _ = FishingLocation.objects.get_or_create(
+                    location_name="Tayabas Bay",
+                    defaults={'region': 'IV-A', 'province': 'Quezon', 'latitude': 13.85, 'longitude': 121.65}
+                )
             SupplySource.objects.create(
                 user=user,
-                supplier_type='vessel',
+                supplier_type=supplier_type,
                 supplier_name=application.full_name,
-                boat_name=application.business_name or f"{user.first_name}'s Boat",
+                boat_name=application.business_name or (f"{user.first_name}'s Truck" if supplier_type == 'external' else f"{user.first_name}'s Boat"),
                 fishing_location=loc,
                 contact_number=application.contact_number,
                 arrival_date=date.today()
             )
 
         application.status = 'approved'
+        application.rejection_reason = None
         application.save()
+
+        if stall_number:
+            RetailerViewSet._broadcast_stall_update(stall_number, "assigned")
 
         return Response({
             'message': 'Application approved successfully',
             'username': username,
-            'temporary_password': temp_password
+            'temporary_password': temp_password,
+            'stall_number': stall_number,
+            'role': application.requested_role
         })
 
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
         application = self.get_object()
+        if application.status != 'pending':
+            return Response({'error': 'Application is already processed.'}, status=status.HTTP_400_BAD_REQUEST)
+        reason = (request.data.get('reason') or '').strip()
         application.status = 'rejected'
+        application.rejection_reason = reason or None
         application.save()
-        return Response({'message': 'Application rejected'})
+        AppointmentSlotViewSet._broadcast_slots_update()
+        return Response({'message': 'Application rejected', 'rejection_reason': application.rejection_reason})
+
+
+class AppointmentSlotViewSet(viewsets.ModelViewSet):
+    queryset = AppointmentSlot.objects.all().order_by('date')
+    serializer_class = AppointmentSlotSerializer
+
+    def get_permissions(self):
+        if self.action in ['list', 'retrieve', 'available']:
+            return [permissions.AllowAny()]
+        return [IsAdminUser()]
+
+    @staticmethod
+    def _broadcast_slots_update():
+        try:
+            channel_layer = get_channel_layer()
+            if channel_layer:
+                async_to_sync(channel_layer.group_send)(
+                    "market_updates",
+                    {
+                        "type": "broadcast_update",
+                        "data": {"type": "APPOINTMENT_SLOTS_UPDATE"}
+                    }
+                )
+        except Exception as e:
+            print(f"Appointment slot WS warning: {e}")
+
+    def get_queryset(self):
+        qs = AppointmentSlot.objects.all().order_by('date')
+        if self.request.query_params.get('upcoming') == 'true':
+            qs = qs.filter(date__gte=date.today())
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save()
+        self._broadcast_slots_update()
+
+    def perform_update(self, serializer):
+        serializer.save()
+        self._broadcast_slots_update()
+
+    def perform_destroy(self, instance):
+        instance.delete()
+        self._broadcast_slots_update()
+
+    @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny])
+    def available(self, request):
+        upcoming = AppointmentSlot.objects.filter(date__gte=date.today()).order_by('date')
+        serializer = self.get_serializer(upcoming, many=True)
+        slots_data = serializer.data
+        open_available_count = sum(1 for s in slots_data if s.get('is_available'))
+        return Response({
+            'open_count': open_available_count,
+            'total_configured': len(slots_data),
+            'slots': slots_data
+        })
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAdminUser])
+    def toggle(self, request, pk=None):
+        slot = self.get_object()
+        slot.is_open = not slot.is_open
+        slot.save(update_fields=['is_open', 'updated_at'])
+        self._broadcast_slots_update()
+        return Response(self.get_serializer(slot).data)
+
+    @action(detail=False, methods=['post'], permission_classes=[IsAdminUser])
+    def open_next_weekdays(self, request):
+        try:
+            count = int(request.data.get('days', 5))
+        except (TypeError, ValueError):
+            count = 5
+        count = max(1, min(count, 20))
+
+        time_window = (request.data.get('time_window') or '8:00 AM - 4:00 PM').strip()
+        try:
+            max_slots = max(1, min(int(request.data.get('max_slots', 5)), 50))
+        except (TypeError, ValueError):
+            max_slots = 5
+        notes = (request.data.get('notes') or 'PFDA Port Administration Verification').strip()
+
+        created_dates = []
+        cursor = date.today() + timedelta(days=1)
+        added = 0
+        guard = 0
+        while added < count and guard < 60:
+            guard += 1
+            if cursor.weekday() < 5:  # Mon-Fri only
+                obj, created = AppointmentSlot.objects.get_or_create(
+                    date=cursor,
+                    defaults={
+                        'time_window': time_window,
+                        'max_slots': max_slots,
+                        'is_open': True,
+                        'notes': notes
+                    }
+                )
+                if created:
+                    created_dates.append(str(obj.date))
+                added += 1
+            cursor += timedelta(days=1)
+
+        self._broadcast_slots_update()
+        upcoming = AppointmentSlot.objects.filter(date__gte=date.today()).order_by('date')
+        return Response({
+            'created_count': len(created_dates),
+            'created_dates': created_dates,
+            'slots': self.get_serializer(upcoming, many=True).data
+        })
+
+
+@api_view(['GET', 'PUT', 'PATCH'])
+@permission_classes([permissions.AllowAny])
+def application_instructions_view(request):
+    obj = ApplicationInstructions.get_solo()
+    if request.method == 'GET':
+        return Response(ApplicationInstructionsSerializer(obj).data)
+
+    if not request.user or not request.user.is_authenticated or request.user.role != 'admin':
+        return Response(
+            {'error': 'Only Port Administrators can edit application next steps.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    if request.data.get('reset'):
+        obj.title = 'Application Submitted'
+        obj.subtitle = 'Your application for a {role} account{stall_note} has been forwarded to the PFDA Port Administration Office for review.'
+        obj.retailer_steps = default_retailer_steps()
+        obj.supplier_steps = default_supplier_steps()
+        obj.save()
+    else:
+        serializer = ApplicationInstructionsSerializer(obj, data=request.data, partial=(request.method == 'PATCH'))
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+    try:
+        channel_layer = get_channel_layer()
+        if channel_layer:
+            async_to_sync(channel_layer.group_send)(
+                "market_updates",
+                {
+                    "type": "broadcast_update",
+                    "data": {"type": "INSTRUCTIONS_UPDATE"}
+                }
+            )
+    except Exception as e:
+        print(f"Instructions WS broadcast warning: {e}")
+
+    return Response(ApplicationInstructionsSerializer(obj).data)
 
 @api_view(['GET'])
 @permission_classes([permissions.AllowAny])
@@ -3936,8 +4948,10 @@ def get_price_drivers_analysis(request, fish_id):
                 "cumulative_5yr_pct": cumulative_inflation_pct,
                 "annualized_rate_pct": annualized_inflation_pct,
                 "monthly_drift_pct": monthly_inflation_rate_pct,
+                "base_year": inflation_history[0]["year"] if inflation_history else "2023",
+                "end_year": inflation_history[-1]["year"] if inflation_history else "2026",
                 "history": inflation_history,
-                "explanation": "Derived from 5 years of historical port records (2022–2026), reflecting marine diesel fuel costs, ice block production, and PSA food/fisheries Consumer Price Index (CPI) trends."
+                "explanation": f"Derived from official PFDA-LFPC Bantay Presyo multi-year wholesale records ({inflation_history[0]['year'] if inflation_history else '2023'}–{inflation_history[-1]['year'] if inflation_history else '2026'}), reflecting fuel, ice block production, and seasonal market trends."
             }
         },
         "daily_timeline": daily_timeline

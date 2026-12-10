@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fef2f2"/>
+            <stop offset="100%" stop-color="#fff1f2"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#dc2626" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Priacanthus tayenus</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#dc2626"/>
+                <stop offset="50%" stop-color="#ef4444"/>
+                <stop offset="100%" stop-color="#fecaca"/>
+            </linearGradient>
+        </defs>
+        <!-- Crescent crimson tail with elongated tips -->
+        <polygon points="468,128 552,66 516,128 552,190" fill="#dc2626" stroke="#7f1d1d" stroke-width="2"/>
+        <!-- Continuous spiny dorsal & anal fins -->
+        <path d="M 176,84 Q 305,42 442,96 L 442,118 L 176,104 Z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.8"/>
+        <path d="M 276,178 Q 368,202 442,158 L 442,142 L 276,160 Z" fill="#f87171" stroke="#7f1d1d" stroke-width="1.8"/>
+        <!-- Deep oval crimson body -->
+        <path d="M 78,132 C 110,72 225,62 355,82 C 422,94 456,114 474,128 C 456,144 422,164 355,176 C 225,196 112,188 78,132 Z" fill="url(#bodyGrad)" stroke="#7f1d1d" stroke-width="2.5"/>
+        <!-- Large spotted pelvic fin -->
+        <polygon points="175,168 258,204 236,158" fill="#fca5a5" stroke="#7f1d1d" stroke-width="1.6"/>
+        <circle cx="215" cy="176" r="3" fill="#450a0a"/><circle cx="230" cy="184" r="3" fill="#450a0a"/>
+        <!-- Gill & upward slanting mouth -->
+        <path d="M 164,90 Q 180,130 160,170" fill="none" stroke="#7f1d1d" stroke-width="2.4"/>
+        <path d="M 78,132 L 118,148" stroke="#7f1d1d" stroke-width="2.5" stroke-linecap="round"/>
+        <!-- Huge glowing Bullseye / Bigeye! -->
+        <circle cx="122" cy="116" r="19" fill="#fee2e2" stroke="#7f1d1d" stroke-width="2.5"/>
+        <circle cx="122" cy="116" r="13" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.5"/>
+        <circle cx="122" cy="116" r="7.5" fill="#0f172a"/>
+        <circle cx="118" cy="112" r="2.5" fill="#ffffff"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Extra-large bright red eyes</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Vivid crimson-red rough skin</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Deep oval body & crescent tail</text>
+    </g>
+</svg>

@@ -2,13 +2,38 @@ import axios from "axios";
 
 const getApiBaseUrl = () => {
     if (process.env.REACT_APP_API_URL) {
-        return process.env.REACT_APP_API_URL;
+        return process.env.REACT_APP_API_URL.replace(/\/?$/, '/');
     }
-    const protocol = window.location.protocol;
-    const hostname = window.location.hostname;
-    const port = process.env.REACT_APP_BACKEND_PORT || '8000';
-    // Dynamically use the current protocol and hostname to connect to the backend
-    return `${protocol}//${hostname}:${port}/api/`;
+    const { protocol, hostname, port, origin } = window.location;
+    // During CRA dev server (port 3000), route API calls to Django backend port 8000
+    if (port === '3000') {
+        const backendPort = process.env.REACT_APP_BACKEND_PORT || '8000';
+        return `${protocol}//${hostname}:${backendPort}/api/`;
+    }
+    // Single-origin production / HTTPS tunnel / Daphne-served build
+    return `${origin}/api/`;
+};
+
+export const getWsUrl = (path = '/ws/updates/') => {
+    if (process.env.REACT_APP_WS_URL) {
+        return process.env.REACT_APP_WS_URL;
+    }
+    if (process.env.REACT_APP_API_URL) {
+        try {
+            const parsed = new URL(process.env.REACT_APP_API_URL);
+            const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+            return `${wsProto}//${parsed.host}${path}`;
+        } catch (e) {
+            // Fall through to window.location
+        }
+    }
+    const { protocol, hostname, port, host } = window.location;
+    const wsProto = protocol === 'https:' ? 'wss:' : 'ws:';
+    if (port === '3000') {
+        const backendPort = process.env.REACT_APP_BACKEND_PORT || '8000';
+        return `${wsProto}//${hostname}:${backendPort}${path}`;
+    }
+    return `${wsProto}//${host}${path}`;
 };
 
 const API_BASE_URL = getApiBaseUrl();
@@ -110,6 +135,15 @@ export const authApi = {
     changePassword: (data) => api.post("users/change_password/", data),
 };
 
+export const userApi = {
+    getAll: () => api.get("users/"),
+    create: (data) => api.post("users/", data),
+    update: (id, data) => api.patch(`users/${id}/`, data),
+    revealPassword: (id, passcode) => api.post(`users/${id}/reveal_password/`, { passcode }),
+    getPasscodeStatus: () => api.get("users/passcode_status/"),
+    updatePasscode: (data) => api.post("users/update_passcode/", data),
+};
+
 export const getUserRole = () => {
     const token = localStorage.getItem("access_token");
     if (!token) return null;
@@ -122,6 +156,21 @@ export const getUserRole = () => {
         return JSON.parse(jsonPayload).role;
     } catch (e) {
         return null;
+    }
+};
+
+export const getRoleHomePath = (role) => {
+    switch (role) {
+        case 'admin':
+            return '/dashboard';
+        case 'staff':
+            return '/data-entry';
+        case 'retailer':
+            return '/my-stall';
+        case 'supplier':
+            return '/my-stall';
+        default:
+            return '/dashboard';
     }
 };
 
@@ -146,6 +195,7 @@ export const retailerApi = {
 export const priceApi = {
     getAll: () => api.get("fish-prices/"),
     getMine: () => api.get("fish-prices/?mine=true"),
+    getByRetailer: (retailerId) => api.get(`fish-prices/?retailer=${retailerId}&all_dates=true`),
     create: (data) => api.post("fish-prices/", data),
     update: (id, data) => api.put(`fish-prices/${id}/`, data),
     delete: (id) => api.delete(`fish-prices/${id}/`),
@@ -159,12 +209,30 @@ export const supplyApi = {
     create: (data) => api.post("supply-sources/", data),
     update: (id, data) => api.patch(`supply-sources/${id}/`, data),
     updateLocation: (id, data) => api.post(`supply-sources/${id}/update_location/`, data),
+    stopLocation: (id) => api.post(`supply-sources/${id}/update_location/`, { action: 'stop', is_live: false }),
+    getLiveSessions: () => api.get("supply-sources/live_sessions/"),
     delete: (id) => api.delete(`supply-sources/${id}/`),
 };
 
 export const deliveryApi = {
     getAll: () => api.get("deliveries/"),
     create: (data) => api.post("deliveries/", data),
+};
+
+export const appointmentSlotApi = {
+    getAll: () => api.get("appointment-slots/?upcoming=true"),
+    getAvailable: () => api.get("appointment-slots/available/"),
+    create: (data) => api.post("appointment-slots/", data),
+    update: (id, data) => api.patch(`appointment-slots/${id}/`, data),
+    toggle: (id) => api.post(`appointment-slots/${id}/toggle/`),
+    openNextWeekdays: (data) => api.post("appointment-slots/open_next_weekdays/", data),
+    delete: (id) => api.delete(`appointment-slots/${id}/`),
+};
+
+export const applicationInstructionsApi = {
+    get: () => api.get("application-instructions/"),
+    update: (data) => api.patch("application-instructions/", data),
+    reset: () => api.patch("application-instructions/", { reset: true }),
 };
 
 export default api;

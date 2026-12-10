@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import api from '../api';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
+import api, { getUserRole, getWsUrl, supplyApi } from '../api';
 import Card from '../components/Card';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Polyline, useMap } from 'react-leaflet';
@@ -49,6 +50,7 @@ const computeHaversine = (lat1, lng1, lat2 = LUCENA_PORT_COORDS[0], lng2 = LUCEN
 };
 
 const LiveMonitoring = () => {
+    const location = useLocation();
     const [stats, setStats] = useState({
         total_fish: 0,
         active_retailers: 0,
@@ -73,7 +75,24 @@ const LiveMonitoring = () => {
     const [fleetSearch, setFleetSearch] = useState('');
     const [selectedBoat, setSelectedBoat] = useState(null);
     const [flyTarget, setFlyTarget] = useState(null);
+    const [mapTileStyle, setMapTileStyle] = useState('street'); // 'street' | 'satellite'
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 900);
+    const [wsConnected, setWsConnected] = useState(false);
+
+    // Live Phone GPS Broadcaster State (Admin / Staff / Supplier)
+    const userRole = getUserRole();
+    const canBroadcastGps = ['admin', 'staff', 'supplier'].includes(userRole);
+    const [gpsBoatId, setGpsBoatId] = useState('');
+    const [gpsTracking, setGpsTracking] = useState(false);
+    const [gpsStatus, setGpsStatus] = useState('');
+    const [gpsError, setGpsError] = useState('');
+    const [gpsCoords, setGpsCoords] = useState(null);
+    const [gpsPings, setGpsPings] = useState(0);
+    const gpsWatchRef = useRef(null);
+    const gpsWakeLockRef = useRef(null);
+    const gpsModeRef = useRef('high');
+    const lastSentRef = useRef(0);
+    const gpsFirstFixRef = useRef(true);
 
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth <= 900);
@@ -102,53 +121,299 @@ const LiveMonitoring = () => {
     }, [category]);
 
     useEffect(() => {
-        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${wsProtocol}//${window.location.hostname}:8000/ws/updates/`;
-        const ws = new WebSocket(wsUrl);
+        let ws = null;
+        let reconnectTimer = null;
+        let unmounted = false;
 
-        ws.onmessage = (event) => {
+        const connectWs = () => {
+            if (unmounted) return;
             try {
-                const data = JSON.parse(event.data);
-                if (data.type === 'VESSEL_LOCATION_UPDATE') {
-                    setMapData(prev => {
-                        const boats = prev.boats || [];
-                        const existingBoatIndex = boats.findIndex(b => b.id === data.id);
-                        let newBoats = [...boats];
+                ws = new WebSocket(getWsUrl());
+                ws.onopen = () => {
+                    if (!unmounted) setWsConnected(true);
+                };
+                ws.onclose = () => {
+                    if (!unmounted) {
+                        setWsConnected(false);
+                        reconnectTimer = setTimeout(connectWs, 3000);
+                    }
+                };
+                ws.onerror = () => {
+                    if (!unmounted) setWsConnected(false);
+                };
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        if (data.type === 'VESSEL_LOCATION_UPDATE') {
+                            setMapData(prev => {
+                                const boats = prev.boats || [];
+                                const existingBoatIndex = boats.findIndex(b => b.id === data.id);
+                                let newBoats = [...boats];
 
-                        if (existingBoatIndex >= 0) {
-                            newBoats[existingBoatIndex] = {
-                                ...newBoats[existingBoatIndex],
-                                lat: data.lat,
-                                lng: data.lng,
-                                status: data.status
-                            };
-                        } else if (data.lat && data.lng) {
-                            newBoats.push({
-                                id: data.id,
-                                name: data.name,
-                                supplier: data.supplier,
-                                lat: data.lat,
-                                lng: data.lng,
-                                status: data.status,
-                                origin: data.origin,
-                                type: 'vessel'
+                                if (existingBoatIndex >= 0) {
+                                    newBoats[existingBoatIndex] = {
+                                        ...newBoats[existingBoatIndex],
+                                        lat: data.lat,
+                                        lng: data.lng,
+                                        status: data.status
+                                    };
+                                } else if (data.lat && data.lng) {
+                                    newBoats.push({
+                                        id: data.id,
+                                        name: data.name,
+                                        supplier: data.supplier,
+                                        lat: data.lat,
+                                        lng: data.lng,
+                                        status: data.status,
+                                        origin: data.origin,
+                                        type: 'vessel'
+                                    });
+                                }
+
+                                return { ...prev, boats: newBoats };
                             });
+                            setSelectedBoat(prev => (
+                                prev && prev.id === data.id
+                                    ? { ...prev, lat: data.lat, lng: data.lng, status: data.status }
+                                    : prev
+                            ));
+                        } else if (data.type === 'WEATHER_UPDATE' && data.weather) {
+                            setWeather(data.weather);
                         }
-
-                        return { ...prev, boats: newBoats };
-                    });
-                } else if (data.type === 'WEATHER_UPDATE' && data.weather) {
-                    setWeather(data.weather);
-                }
+                    } catch (err) {
+                        console.error("WebSocket message error:", err);
+                    }
+                };
             } catch (err) {
-                console.error("WebSocket message error:", err);
+                console.error("WebSocket connect error:", err);
+                reconnectTimer = setTimeout(connectWs, 4000);
             }
         };
 
+        connectWs();
+
         return () => {
-            if (ws.readyState === 1) ws.close();
+            unmounted = true;
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            if (ws && (ws.readyState === 0 || ws.readyState === 1)) ws.close();
         };
     }, []);
+
+    // Auto-select default vessel for GPS broadcaster (or focus unit clicked from Dashboard banner)
+    useEffect(() => {
+        const boats = mapData.boats || [];
+        const focusId = location.state?.focusBoatId;
+        if (focusId && boats.length > 0) {
+            const focused = boats.find(b => String(b.id) === String(focusId));
+            if (focused) {
+                setSelectedBoat(focused);
+                setGpsBoatId(String(focused.id));
+                if (focused.lat && focused.lng) {
+                    setFlyTarget({ lat: focused.lat, lng: focused.lng, zoom: 13, ts: Date.now() });
+                }
+                return;
+            }
+        }
+        if (!gpsBoatId && boats.length > 0) {
+            const preferred = boats.find(b => b.status === 'in_transit') || boats[0];
+            if (preferred) setGpsBoatId(String(preferred.id));
+        }
+    }, [mapData.boats, gpsBoatId, location.state]);
+
+    // Clean up GPS watcher & screen wake lock on unmount
+    useEffect(() => {
+        return () => {
+            if (gpsWatchRef.current !== null && navigator.geolocation) {
+                navigator.geolocation.clearWatch(gpsWatchRef.current);
+            }
+            if (gpsWakeLockRef.current) {
+                gpsWakeLockRef.current.release().catch(() => {});
+                gpsWakeLockRef.current = null;
+            }
+        };
+    }, []);
+
+    const transmitGpsPosition = async (lat, lng, accuracy = null, forceStatus = null, shouldFly = false) => {
+        if (!gpsBoatId) {
+            setGpsError('Select a vessel or transport unit first.');
+            return;
+        }
+        const roundedLat = Number(lat.toFixed(6));
+        const roundedLng = Number(lng.toFixed(6));
+        const { distanceKm } = computeHaversine(roundedLat, roundedLng);
+        const nextStatus = forceStatus || (Number(distanceKm) < 0.6 ? 'docked' : 'in_transit');
+
+        try {
+            await supplyApi.updateLocation(gpsBoatId, {
+                lat: roundedLat,
+                lng: roundedLng,
+                status: nextStatus,
+                accuracy,
+                is_live: true
+            });
+            const modeLabel = gpsModeRef.current === 'balanced' ? 'Wi-Fi/Network GPS' : 'Satellite GPS';
+            setGpsCoords({ lat: roundedLat, lng: roundedLng, accuracy, at: new Date().toLocaleTimeString() });
+            setGpsPings(prev => prev + 1);
+            setGpsError('');
+            setGpsStatus(`Live ${modeLabel} sent (${roundedLat.toFixed(4)}, ${roundedLng.toFixed(4)}) • ${distanceKm} km from Port`);
+            if (shouldFly || gpsFirstFixRef.current) {
+                gpsFirstFixRef.current = false;
+                setFlyTarget({ lat: roundedLat, lng: roundedLng, zoom: 13, ts: Date.now() });
+            }
+        } catch (err) {
+            setGpsError(err.response?.data?.detail || 'Failed to transmit GPS location. Check login permissions.');
+        }
+    };
+
+    const startGpsWatcher = (highAccuracy) => {
+        if (gpsWatchRef.current !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(gpsWatchRef.current);
+            gpsWatchRef.current = null;
+        }
+        gpsModeRef.current = highAccuracy ? 'high' : 'balanced';
+
+        gpsWatchRef.current = navigator.geolocation.watchPosition(
+            (pos) => {
+                const now = Date.now();
+                if (now - lastSentRef.current < 3000) return; // Throttle to every 3s
+                lastSentRef.current = now;
+                transmitGpsPosition(pos.coords.latitude, pos.coords.longitude, Math.round(pos.coords.accuracy || 0));
+            },
+            (err) => {
+                if (err.code === 1) {
+                    // Permission denied is fatal — stop cleanly
+                    if (gpsWatchRef.current !== null) {
+                        navigator.geolocation.clearWatch(gpsWatchRef.current);
+                        gpsWatchRef.current = null;
+                    }
+                    setGpsError('Location permission denied. Enable Location access for this site in your browser settings.');
+                    setGpsTracking(false);
+                    return;
+                }
+                // Error code 2 (POSITION_UNAVAILABLE) or 3 (TIMEOUT) — common indoors!
+                // Never stop live tracking; seamlessly fall back to Balanced Wi-Fi/Cell GPS.
+                if (highAccuracy) {
+                    setGpsError('');
+                    setGpsStatus('Indoor/weak satellite signal — switched to Balanced Wi-Fi/Cell GPS (staying live)...');
+                    startGpsWatcher(false);
+                } else {
+                    setGpsError('');
+                    setGpsStatus('Waiting for next movement fix (staying live — step outdoors for sharper GPS)...');
+                }
+            },
+            highAccuracy
+                ? { enableHighAccuracy: true, maximumAge: 10000, timeout: 25000 }
+                : { enableHighAccuracy: false, maximumAge: 20000, timeout: 30000 }
+        );
+    };
+
+    const startLiveGps = () => {
+        setGpsError('');
+        if (!navigator.geolocation) {
+            setGpsError('Geolocation is not supported by this browser.');
+            return;
+        }
+        if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+            setGpsError('Mobile GPS requires HTTPS. Open FishLedger via the public https:// link.');
+            return;
+        }
+        setGpsTracking(true);
+        setGpsStatus('Acquiring quick location lock...');
+        lastSentRef.current = 0;
+        gpsFirstFixRef.current = true;
+
+        // Keep screen awake during active mobile GPS tracking when supported
+        if (navigator.wakeLock && navigator.wakeLock.request) {
+            navigator.wakeLock.request('screen')
+                .then(lock => { gpsWakeLockRef.current = lock; })
+                .catch(() => {});
+        }
+
+        // 1. Grab an instant low-power / network fix first so indoor phones lock in 1-2s
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                const now = Date.now();
+                if (now - lastSentRef.current >= 2000) {
+                    lastSentRef.current = now;
+                    gpsModeRef.current = 'balanced';
+                    transmitGpsPosition(pos.coords.latitude, pos.coords.longitude, Math.round(pos.coords.accuracy || 0), null, true);
+                }
+            },
+            () => { /* Silent — continuous watcher below will handle lock & fallback */ },
+            { enableHighAccuracy: false, maximumAge: 60000, timeout: 8000 }
+        );
+
+        // 2. Start continuous high-accuracy GPS watcher with automatic indoor fallback
+        startGpsWatcher(true);
+    };
+
+    const stopLiveGps = () => {
+        if (gpsWatchRef.current !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(gpsWatchRef.current);
+            gpsWatchRef.current = null;
+        }
+        if (gpsWakeLockRef.current) {
+            gpsWakeLockRef.current.release().catch(() => {});
+            gpsWakeLockRef.current = null;
+        }
+        if (gpsBoatId) {
+            supplyApi.stopLocation(gpsBoatId).catch(() => {});
+        }
+        setGpsTracking(false);
+        setGpsStatus('Live GPS broadcast paused.');
+    };
+
+    const sendSingleGpsPing = () => {
+        setGpsError('');
+        if (!navigator.geolocation) {
+            setGpsError('Geolocation is not supported by this browser.');
+            return;
+        }
+        setGpsStatus('Reading device location...');
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                gpsModeRef.current = 'high';
+                transmitGpsPosition(pos.coords.latitude, pos.coords.longitude, Math.round(pos.coords.accuracy || 0), null, true);
+            },
+            (err) => {
+                if (err.code === 1) {
+                    setGpsError('Location permission denied. Enable Location access in your browser settings.');
+                    return;
+                }
+                // Automatic indoor fallback to Balanced Wi-Fi/Cell location
+                setGpsStatus('Retrying with Balanced Wi-Fi/Network location...');
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => {
+                        gpsModeRef.current = 'balanced';
+                        transmitGpsPosition(pos.coords.latitude, pos.coords.longitude, Math.round(pos.coords.accuracy || 0), null, true);
+                    },
+                    (fallbackErr) => setGpsError(`GPS Error (${fallbackErr.code}): ${fallbackErr.message}. Turn on phone Location/GPS and try again.`),
+                    { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 }
+                );
+            },
+            { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
+        );
+    };
+
+    const simulateOneStepTowardPort = () => {
+        const target = (mapData.boats || []).find(b => String(b.id) === String(gpsBoatId));
+        if (!target || !target.lat || !target.lng) return;
+        const step = 0.012;
+        const dLat = LUCENA_PORT_COORDS[0] - Number(target.lat);
+        const dLng = LUCENA_PORT_COORDS[1] - Number(target.lng);
+        const dist = Math.hypot(dLat, dLng);
+        if (dist < step) {
+            transmitGpsPosition(LUCENA_PORT_COORDS[0], LUCENA_PORT_COORDS[1], 5, 'docked', true);
+        } else {
+            transmitGpsPosition(
+                Number(target.lat) + (dLat / dist) * step,
+                Number(target.lng) + (dLng / dist) * step,
+                10,
+                'in_transit',
+                true
+            );
+        }
+    };
 
     // Compute live supply & fleet summary metrics
     const supplyTelemetry = useMemo(() => {
@@ -264,11 +529,11 @@ const LiveMonitoring = () => {
             {/* =====================================================================
                 TIER 1: 4 LIVE SUPPLY & MARITIME TELEMETRY KPI CARDS
             ===================================================================== */}
-            <div style={{
+            <div className="mobile-kpi-grid" style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-                gap: '18px',
-                marginBottom: '24px'
+                gap: isMobile ? '10px' : '18px',
+                marginBottom: isMobile ? '16px' : '24px'
             }}>
                 <Card interactive style={{ borderTop: '4px solid var(--accent-cyan)' }}>
                     <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: '800', letterSpacing: '1px' }}>
@@ -325,6 +590,156 @@ const LiveMonitoring = () => {
             </div>
 
             {/* =====================================================================
+                LIVE PHONE GPS & TELEMETRY BROADCASTER (Admin / Staff / Supplier)
+            ===================================================================== */}
+            {canBroadcastGps && (
+                <div style={{
+                    marginBottom: '20px',
+                    padding: '14px 18px',
+                    borderRadius: '10px',
+                    background: gpsTracking ? '#ecfdf5' : '#f0f9ff',
+                    border: `1.5px solid ${gpsTracking ? '#10b981' : '#bae6fd'}`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px'
+                }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <span style={{
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                fontSize: '0.67rem',
+                                fontWeight: '800',
+                                background: wsConnected ? '#059669' : '#d97706',
+                                color: '#ffffff'
+                            }}>
+                                {wsConnected ? 'WS LIVE' : 'WS RECONNECTING'}
+                            </span>
+                            <strong style={{ fontSize: '0.86rem', color: 'var(--primary-navy)' }}>
+                                Live Device GPS &amp; Vessel Telemetry Broadcaster
+                            </strong>
+                            {gpsTracking && (
+                                <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#047857' }}>
+                                    • TRANSMITTING LIVE ({gpsPings} pings)
+                                </span>
+                            )}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', width: isMobile ? '100%' : 'auto' }}>
+                            <select
+                                value={gpsBoatId}
+                                onChange={(e) => setGpsBoatId(e.target.value)}
+                                disabled={gpsTracking}
+                                style={{
+                                    padding: '8px 10px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    fontSize: isMobile ? '0.88rem' : '0.76rem',
+                                    fontWeight: '700',
+                                    background: '#ffffff',
+                                    color: '#0f172a',
+                                    width: isMobile ? '100%' : 'auto'
+                                }}
+                            >
+                                {(mapData.boats || []).map(b => (
+                                    <option key={b.id} value={b.id}>
+                                        {b.name} ({b.type === 'external' ? 'Truck' : 'Vessel'})
+                                    </option>
+                                ))}
+                            </select>
+
+                            {!gpsTracking ? (
+                                <button
+                                    type="button"
+                                    onClick={startLiveGps}
+                                    style={{
+                                        padding: '8px 14px',
+                                        borderRadius: '6px',
+                                        border: 'none',
+                                        background: '#059669',
+                                        color: '#ffffff',
+                                        fontSize: '0.74rem',
+                                        fontWeight: '800',
+                                        cursor: 'pointer',
+                                        flex: isMobile ? '1 1 100%' : '0 0 auto'
+                                    }}
+                                >
+                                    Start Live Phone GPS
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={stopLiveGps}
+                                    style={{
+                                        padding: '8px 14px',
+                                        borderRadius: '6px',
+                                        border: 'none',
+                                        background: '#dc2626',
+                                        color: '#ffffff',
+                                        fontSize: '0.74rem',
+                                        fontWeight: '800',
+                                        cursor: 'pointer',
+                                        flex: isMobile ? '1 1 100%' : '0 0 auto'
+                                    }}
+                                >
+                                    Stop GPS Broadcast
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={sendSingleGpsPing}
+                                style={{
+                                    padding: '8px 12px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #0284c7',
+                                    background: '#ffffff',
+                                    color: '#0369a1',
+                                    fontSize: '0.73rem',
+                                    fontWeight: '800',
+                                    cursor: 'pointer',
+                                    flex: isMobile ? '1 1 45%' : '0 0 auto'
+                                }}
+                            >
+                                Ping GPS Once
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={simulateOneStepTowardPort}
+                                style={{
+                                    padding: '8px 12px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    background: '#ffffff',
+                                    color: '#334155',
+                                    fontSize: '0.73rem',
+                                    fontWeight: '800',
+                                    cursor: 'pointer',
+                                    flex: isMobile ? '1 1 45%' : '0 0 auto'
+                                }}
+                            >
+                                Test Move → Port
+                            </button>
+                        </div>
+                    </div>
+
+                    {(gpsStatus || gpsError || gpsCoords) && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', fontSize: '0.74rem' }}>
+                            <span style={{ color: gpsError ? '#b91c1c' : '#0f766e', fontWeight: '700' }}>
+                                {gpsError || gpsStatus}
+                            </span>
+                            {gpsCoords && (
+                                <span style={{ color: '#475569', fontWeight: '600' }}>
+                                    Last fix: {gpsCoords.lat.toFixed(5)}, {gpsCoords.lng.toFixed(5)}
+                                    {gpsCoords.accuracy ? ` (±${gpsCoords.accuracy}m)` : ''} at {gpsCoords.at}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* =====================================================================
                 TIER 2: FULL-HEIGHT LIVE SUPPLY MAP + INCOMING FLEET & ETA ROSTER
             ===================================================================== */}
             <div style={{
@@ -337,64 +752,92 @@ const LiveMonitoring = () => {
                 {/* LEFT: Interactive Geographic Supply & Vessel Map */}
                 <Card
                     title={
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', width: '100%' }}>
-                            <div>
-                                <span style={{ fontWeight: '800', color: 'var(--primary-navy)' }}>LIVE GEOGRAPHIC SUPPLY & VESSEL RADAR</span>
-                                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: '600' }}>
-                                    Click any fishing ground, vessel, or port hub to inspect supply volume and ETA trajectory
-                                </div>
-                            </div>
-                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                                {[
-                                    { id: 'all', label: 'All Layers' },
-                                    { id: 'grounds', label: 'Fishing Grounds' },
-                                    { id: 'vessels', label: 'Vessels' },
-                                    { id: 'external', label: 'Land Trucks' }
-                                ].map(btn => (
-                                    <button
-                                        key={btn.id}
-                                        type="button"
-                                        onClick={() => setMapLayerFilter(btn.id)}
-                                        style={{
-                                            padding: '5px 10px',
-                                            fontSize: '0.68rem',
-                                            fontWeight: '800',
-                                            borderRadius: '6px',
-                                            cursor: 'pointer',
-                                            border: mapLayerFilter === btn.id ? 'none' : '1px solid var(--border-industrial)',
-                                            background: mapLayerFilter === btn.id ? 'var(--primary-navy)' : 'white',
-                                            color: mapLayerFilter === btn.id ? 'white' : 'var(--text-main)'
-                                        }}
-                                    >
-                                        {btn.label}
-                                    </button>
-                                ))}
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setSelectedBoat(null);
-                                        setFlyTarget({ lat: 13.92, lng: 121.72, zoom: 9, ts: Date.now() });
-                                    }}
-                                    style={{
-                                        padding: '5px 10px',
-                                        fontSize: '0.68rem',
-                                        fontWeight: '800',
-                                        borderRadius: '6px',
-                                        cursor: 'pointer',
-                                        border: '1px solid var(--accent-cyan)',
-                                        background: 'rgba(14, 165, 233, 0.08)',
-                                        color: 'var(--accent-cyan)'
-                                    }}
-                                >
-                                    Reset View
-                                </button>
+                        <div style={{ width: '100%' }}>
+                            <span style={{ fontWeight: '800', color: 'var(--primary-navy)' }}>LIVE GEOGRAPHIC SUPPLY & VESSEL RADAR</span>
+                            <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: '600', marginTop: '2px' }}>
+                                Tap any fishing ground, vessel, or port hub to inspect supply volume and ETA trajectory
                             </div>
                         </div>
                     }
                 >
-                    <div style={{ height: isMobile ? '380px' : '500px', borderRadius: '10px', overflow: 'hidden', position: 'relative', zIndex: 1, border: '1px solid var(--border-industrial)' }}>
+                    <div className="mobile-scroll-tabs" style={{ marginBottom: '10px', paddingBottom: '2px' }}>
+                        {[
+                            { id: 'all', label: 'All Layers' },
+                            { id: 'grounds', label: 'Fishing Grounds' },
+                            { id: 'vessels', label: 'Vessels' },
+                            { id: 'external', label: 'Land Trucks' }
+                        ].map(btn => (
+                            <button
+                                key={btn.id}
+                                type="button"
+                                onClick={() => setMapLayerFilter(btn.id)}
+                                style={{
+                                    padding: '6px 11px',
+                                    fontSize: '0.7rem',
+                                    fontWeight: '800',
+                                    borderRadius: '6px',
+                                    cursor: 'pointer',
+                                    border: mapLayerFilter === btn.id ? 'none' : '1px solid var(--border-industrial)',
+                                    background: mapLayerFilter === btn.id ? 'var(--primary-navy)' : 'white',
+                                    color: mapLayerFilter === btn.id ? 'white' : 'var(--text-main)'
+                                }}
+                            >
+                                {btn.label}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            onClick={() => setMapTileStyle(prev => (prev === 'street' ? 'satellite' : 'street'))}
+                            style={{
+                                padding: '6px 11px',
+                                fontSize: '0.7rem',
+                                fontWeight: '800',
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                                border: '1px solid var(--border-industrial)',
+                                background: mapTileStyle === 'satellite' ? '#0f172a' : 'white',
+                                color: mapTileStyle === 'satellite' ? 'white' : 'var(--text-main)'
+                            }}
+                        >
+                            {mapTileStyle === 'satellite' ? 'Street Map' : 'Satellite'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSelectedBoat(null);
+                                setFlyTarget({ lat: 13.92, lng: 121.72, zoom: 9, ts: Date.now() });
+                            }}
+                            style={{
+                                padding: '6px 11px',
+                                fontSize: '0.7rem',
+                                fontWeight: '800',
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                                border: '1px solid var(--accent-cyan)',
+                                background: 'rgba(14, 165, 233, 0.08)',
+                                color: 'var(--accent-cyan)'
+                            }}
+                        >
+                            Reset View
+                        </button>
+                    </div>
+                    <div style={{ height: isMobile ? '360px' : '500px', borderRadius: '10px', overflow: 'hidden', position: 'relative', zIndex: 1, border: '1px solid var(--border-industrial)' }}>
                         <MapContainer center={[13.92, 121.72]} zoom={9} style={{ height: '100%', width: '100%' }}>
-                            <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                            {mapTileStyle === 'satellite' ? (
+                                <TileLayer
+                                    key="esri-sat"
+                                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                                    attribution="&copy; Esri, Maxar, Earthstar Geographics"
+                                    maxZoom={18}
+                                />
+                            ) : (
+                                <TileLayer
+                                    key="esri-street"
+                                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+                                    attribution="&copy; Esri, HERE, Garmin, OpenStreetMap contributors"
+                                    maxZoom={19}
+                                />
+                            )}
                             <MapFlyToController target={flyTarget} />
 
                             {/* Trajectory Line from Selected Vessel to Lucena Fish Port Complex */}

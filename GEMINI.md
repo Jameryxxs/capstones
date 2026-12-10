@@ -23,9 +23,12 @@
 - `bulletin/`: PDF report download.
 
 ## Running the Project
-1. **Backend**: `venv/Scripts/activate` -> `cd backend` -> `python manage.py runserver`
-2. **Frontend**: `cd frontend` -> `npm start`
+- **One-Command Chatbox Shortcut:** Whenever a user types **`open fishledger`** or **`/open-fishledger`** in the chatbox, follow the workspace skill `.agents/skills/open-fishledger/SKILL.md` to launch Daphne (`0.0.0.0:8000`, serving the built React PWA + REST API + WebSockets) and Cloudflare Quick Tunnel (`cloudflared.exe`), verify HTTP 200, and return the clickable PC and Phone HTTPS links plus login credentials.
+- **One-Click Windows Launcher:** Double-click `OPEN_FISHLEDGER.bat` (or run `powershell -ExecutionPolicy Bypass -File .\start_live_https.ps1`).
+- **Manual Dev Mode:**
+  1. **Backend**: `cd backend` -> `..\venv\Scripts\daphne.exe -b 0.0.0.0 -p 8000 backend.asgi:application`
+  2. **Frontend**: `cd frontend` -> `npm.cmd start`
 
-## Default Admin
-- **User**: `admin`
-- **Pass**: `admin123`
+## Default Accounts
+- **Admin**: `admin` / `admin123`
+- **Supplier**: `supplier1` / `supplier123`

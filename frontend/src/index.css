@@ -9,23 +9,23 @@
   --success-green: #10b981;     /* Emerald Green */
   --danger-red: #ef4444;        /* Rose Red */
   --fail-red: #ef4444;
-  
+
   /* Backgrounds */
   --bg-main: #ffffff;           /* Pure White */
   --bg-card: #ffffff;           /* Pure White */
   --bg-sidebar: #ffffff;        /* Pure White */
-  
+
   /* Text */
   --text-main: #334155;         /* Slate-700 */
   --text-light: #475569;        /* Slate-600 */
   --text-muted: #64748b;        /* Slate-500 */
   --text-accent: #0ea5e9;       /* Coastal Blue */
-  
+
   /* UI Elements */
   --border-industrial: #e2e8f0;  /* Slate-200 (Subtle thin border) */
   --border-light: #f1f5f9;       /* Slate-100 */
   --shadow-command: 0 1px 2px 0 rgba(0, 0, 0, 0.02);
-  
+
   /* Border Radius - Modern Rounded Feel */
   --radius-sm: 8px;
   --radius-md: 10px;
@@ -35,35 +35,71 @@
   --transition-fast: 0.15s ease;
 }
 
-body {
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   background-color: var(--bg-main);
   color: var(--text-main);
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--bg-main);
+}
+
+/* Base Card container (desktop 24px, mobile 14px) */
+.fl-card {
+  padding: 24px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.page-fade-in {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  animation: fadeIn 0.22s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Horizontal swipeable pill strip */
+.mobile-scroll-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mobile-scroll-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 h1, h2, h3, .brand-font {
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   color: var(--text-main);
-  letter-spacing: -0.5px;
+  letter-spacing: -0.025em;
   font-weight: 700;
   text-transform: none;
 }
 
-/* Page Transitions */
-.page-fade-in {
-  animation: fadeIn 0.3s ease-out forwards;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* Grid Widgets */
+/* Subtle Interactive Card Hover */
 .interactive-card {
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   border: 1px solid var(--border-industrial);
@@ -76,25 +112,23 @@ h1, h2, h3, .brand-font {
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.04);
 }
 
-/* Custom Table Row Hover Styling */
+/* Quiet Table Styling */
 .table-row-hover {
   transition: background-color var(--transition-fast);
 }
 
 .table-row-hover:hover {
-  background-color: var(--border-light) !important;
+  background-color: #fafafa !important;
 }
 
-/* Table Header */
 .table-header {
-  background-color: var(--secondary-blue);
-  color: var(--primary-navy);
+  background-color: #fafafa;
+  color: var(--text-muted);
   font-weight: 600;
-  font-size: 0.75rem;
-  letter-spacing: 0.5px;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
 }
 
-/* Global Responsive Table Classes (.table & .table-responsive) */
 .table-responsive {
   width: 100%;
   overflow-x: auto;
@@ -113,18 +147,18 @@ h1, h2, h3, .brand-font {
 }
 
 .table thead tr {
-  background-color: var(--secondary-blue);
+  background-color: #fafafa;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border-industrial);
 }
 
 .table th {
-  padding: 12px 16px;
-  font-weight: 700;
+  padding: 11px 16px;
+  font-weight: 600;
   font-size: 0.72rem;
-  color: inherit;
+  color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
@@ -140,36 +174,36 @@ h1, h2, h3, .brand-font {
 }
 
 .table tbody tr:hover {
-  background-color: #f8fafc;
+  background-color: #fafafa;
 }
 
-/* Global Form Styling - Minimal Input */
+/* Minimal Form Controls */
 input, select, textarea {
   width: 100%;
-  padding: 10px 14px;
+  padding: 10px 13px;
   border: 1px solid var(--border-industrial);
   border-radius: var(--radius-sm);
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: var(--text-main);
   background-color: #ffffff;
-  transition: all 0.15s ease;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   box-sizing: border-box;
 }
 
-input:focus, select:focus {
+input:focus, select:focus, textarea:focus {
   outline: none;
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+  border-color: #18181b;
+  box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.08);
 }
 
 label {
   display: block;
   margin-bottom: 6px;
   font-weight: 600;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   color: var(--text-muted);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.02em;
 }
 
 /* Minimal Primary Button */
@@ -193,7 +227,11 @@ button.btn-primary:hover {
 }
 
 code {
-  font-family: Menlo, Monaco, Consolas, 'Courier New', monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85em;
+  background: #f4f4f5;
+  padding: 1px 5px;
+  border-radius: 4px;
 }
 
 /* Mobile Responsive Overrides */
@@ -207,67 +245,190 @@ code {
   main {
     margin-left: 0 !important;
   }
-  
-  h1 { font-size: 1.4rem; }
-  h2 { font-size: 1.15rem; }
-  
+
+  .fl-card {
+    padding: 14px !important;
+  }
+
+  .fl-card h2 {
+    font-size: 1.2rem !important;
+  }
+
+  h1 { font-size: 1.35rem; line-height: 1.2; }
+  h2 { font-size: 1.08rem; }
+
+  /* Prevent iOS Safari auto-zoom when focusing inputs/selects */
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+
+  /* Compact, scannable mobile table padding */
+  .table th,
+  .fl-data-table th {
+    padding: 9px 10px !important;
+    font-size: 0.68rem !important;
+  }
+  .table td,
+  .fl-data-table td {
+    padding: 9px 10px !important;
+    font-size: 0.78rem !important;
+  }
+
+  /* Single-row horizontally scrollable tab pills on phones */
+  .mobile-scroll-tabs {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    margin-left: -2px;
+    margin-right: -2px;
+  }
+  .mobile-scroll-tabs > button {
+    flex-shrink: 0;
+  }
+
+  /* Compact 2x2 KPI grids on phones */
+  .mobile-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .mobile-kpi-grid .fl-card {
+    padding: 12px !important;
+  }
+  .mobile-kpi-grid .fl-card h2 {
+    font-size: 1.05rem !important;
+    line-height: 1.2;
+  }
+
+  .mobile-stack-grid,
   .responsive-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+}
+
+@media (max-width: 320px) {
+  .mobile-kpi-grid {
     grid-template-columns: 1fr !important;
   }
 }
 
 /* MARKET MAP GLOBAL HELPERS */
 .btn-claim {
-    padding: 12px;
-    background-color: var(--accent-cyan);
-    color: white;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-weight: 800;
-    cursor: pointer;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    transition: all 0.2s ease;
+  padding: 12px;
+  background-color: var(--accent-cyan);
+  color: white;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-weight: 800;
+  cursor: pointer;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  transition: all 0.2s ease;
 }
 
 .btn-claim:hover {
-    background-color: #0284c7;
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
+  background-color: #0284c7;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
 }
 
 @keyframes pulseGlow {
-  0% { box-shadow: inset 0 0 0 rgba(14, 165, 233, 0); background: transparent; }
-  50% { box-shadow: inset 0 0 10px rgba(14, 165, 233, 0.5); background: rgba(14, 165, 233, 0.1); }
-  100% { box-shadow: inset 0 0 0 rgba(14, 165, 233, 0); background: transparent; }
+  0% { background: transparent; }
+  50% { background: rgba(2, 132, 199, 0.06); }
+  100% { background: transparent; }
 }
 
 .stall-block {
-    transition: all 0.2s ease;
-    cursor: pointer;
+  transition: filter 0.16s ease;
+  cursor: pointer;
 }
 
 .stall-block:hover {
-    filter: brightness(1.08);
-    stroke: var(--accent-cyan);
-    stroke-width: 2px;
+  filter: brightness(1.06);
+  stroke: #18181b;
+  stroke-width: 1.5px;
 }
 
-/* Dashboard Animations */
+/* Subtle Animations */
 @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-fade-in-up {
-    animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    opacity: 0;
+  animation: fadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.delay-1 { animation-delay: 0.1s; }
-.delay-2 { animation-delay: 0.2s; }
-.delay-3 { animation-delay: 0.3s; }
-.delay-4 { animation-delay: 0.4s; }
-.delay-5 { animation-delay: 0.5s; }
-.delay-6 { animation-delay: 0.6s; }
-.delay-7 { animation-delay: 0.7s; }
+/* Live Supplier GPS Game-Style Progress Bar Animations */
+@keyframes flBannerSlideIn {
+  from { opacity: 0; transform: translateY(-10px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes flLiveBeaconPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@keyframes flBarStripeMove {
+  0% { background-position: 0 0; }
+  100% { background-position: 28px 0; }
+}
+
+@keyframes flBarSheenSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+
+.fl-live-banner-enter {
+  animation: flBannerSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.fl-live-beacon {
+  animation: flLiveBeaconPulse 1.6s ease-in-out infinite;
+}
+
+.fl-live-bar-stripes {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.14) 0px,
+      rgba(255, 255, 255, 0.14) 7px,
+      transparent 7px,
+      transparent 14px
+    ) !important;
+  background-size: 28px 28px;
+  animation: flBarStripeMove 1.4s linear infinite;
+}
+
+.fl-live-bar-sheen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+  animation: flBarSheenSweep 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Subtle Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Card from '../components/Card';
-import { authApi, retailerApi, getUserRole } from '../api';
+import { authApi, retailerApi, userApi, getUserRole } from '../api';
 import { db } from '../db';
 import LoadingSpinner from '../components/LoadingSpinner';
 
@@ -10,6 +10,8 @@ const Settings = () => {
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(false);
     const [passwordData, setPasswordData] = useState({ old_password: '', new_password: '', confirm_password: '' });
+    const [passcodeData, setPasscodeData] = useState({ current_passcode: '', new_passcode: '', confirm_passcode: '' });
+    const [passcodeMsg, setPasscodeMsg] = useState({ type: '', text: '' });
     const [syncStats, setSyncStats] = useState({ prices: 0, deliveries: 0 });
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
     const role = getUserRole();
@@ -93,6 +95,32 @@ const Settings = () => {
             setPasswordData({ old_password: '', new_password: '', confirm_password: '' });
         } catch (err) {
             alert(err.response?.data?.error || "Failed to change password.");
+        } finally {
+            setUpdating(false);
+        }
+    };
+
+    const handlePasscodeChange = async (e) => {
+        e.preventDefault();
+        setPasscodeMsg({ type: '', text: '' });
+        if (passcodeData.new_passcode.length < 4) {
+            setPasscodeMsg({ type: 'error', text: 'New passcode must be at least 4 characters.' });
+            return;
+        }
+        if (passcodeData.new_passcode !== passcodeData.confirm_passcode) {
+            setPasscodeMsg({ type: 'error', text: 'New passcodes do not match.' });
+            return;
+        }
+        setUpdating(true);
+        try {
+            const res = await userApi.updatePasscode({
+                current_passcode: passcodeData.current_passcode,
+                new_passcode: passcodeData.new_passcode
+            });
+            setPasscodeMsg({ type: 'success', text: res.data?.status || 'Admin security passcode updated!' });
+            setPasscodeData({ current_passcode: '', new_passcode: '', confirm_passcode: '' });
+        } catch (err) {
+            setPasscodeMsg({ type: 'error', text: err.response?.data?.error || 'Failed to update admin passcode.' });
         } finally {
             setUpdating(false);
         }
@@ -221,6 +249,71 @@ const Settings = () => {
                         </button>
                     </form>
                 </Card>
+
+                {/* 3B. ADMIN CREDENTIAL VAULT PASSCODE */}
+                {role === 'admin' && (
+                    <Card title="ADMIN CREDENTIAL REVEAL PASSCODE">
+                        <form onSubmit={handlePasscodeChange} style={{ padding: '6px' }}>
+                            <p style={{ margin: '0 0 14px', fontSize: '0.78rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                                Required before viewing any user&apos;s stored password in <strong>User Accounts</strong>.
+                            </p>
+                            {passcodeMsg.text && (
+                                <div style={{
+                                    padding: '10px 12px',
+                                    borderRadius: '6px',
+                                    marginBottom: '14px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: '700',
+                                    background: passcodeMsg.type === 'success' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+                                    color: passcodeMsg.type === 'success' ? 'var(--success-green)' : 'var(--danger-red)',
+                                    border: `1px solid ${passcodeMsg.type === 'success' ? 'var(--success-green)' : 'var(--danger-red)'}`
+                                }}>
+                                    {passcodeMsg.text}
+                                </div>
+                            )}
+                            <div style={{ marginBottom: '14px' }}>
+                                <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 'bold' }}>CURRENT PASSCODE</label>
+                                <input
+                                    type="password"
+                                    placeholder="Enter current passcode"
+                                    value={passcodeData.current_passcode}
+                                    onChange={e => setPasscodeData({ ...passcodeData, current_passcode: e.target.value })}
+                                    required
+                                />
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+                                <div>
+                                    <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 'bold' }}>NEW PASSCODE</label>
+                                    <input
+                                        type="password"
+                                        placeholder="Min. 4 characters"
+                                        value={passcodeData.new_passcode}
+                                        onChange={e => setPasscodeData({ ...passcodeData, new_passcode: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 'bold' }}>CONFIRM PASSCODE</label>
+                                    <input
+                                        type="password"
+                                        placeholder="Re-enter passcode"
+                                        value={passcodeData.confirm_passcode}
+                                        onChange={e => setPasscodeData({ ...passcodeData, confirm_passcode: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={updating}
+                                className="btn-primary"
+                                style={{ width: '100%', padding: '12px' }}
+                            >
+                                UPDATE ADMIN PASSCODE
+                            </button>
+                        </form>
+                    </Card>
+                )}
 
                 {/* 4. SYSTEM DIAGNOSTICS */}
                 <Card title="OFFLINE STORAGE & SYSTEM STATUS">

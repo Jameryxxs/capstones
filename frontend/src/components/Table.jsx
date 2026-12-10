@@ -3,7 +3,7 @@ import React from 'react';
 const Table = ({ columns, data, onRowClick, rowStyle }) => {
     return (
         <div style={{ width: '100%', overflowX: 'auto' }}>
-            <table style={{ 
+            <table className="fl-data-table" style={{ 
                 width: '100%', 
                 borderCollapse: 'collapse', 
                 minWidth: '600px'

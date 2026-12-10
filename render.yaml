@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: fishledger-lucena
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/public-market/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: "*"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: ENABLE_SCHEDULER
+        value: "false"

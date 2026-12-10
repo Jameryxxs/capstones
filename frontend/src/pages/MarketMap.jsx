@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import api, { getUserRole } from '../api';
+import api, { getUserRole, getWsUrl } from '../api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Card from '../components/Card';
 
@@ -32,6 +32,10 @@ const MarketMap = () => {
     const [selectedStall, setSelectedStall] = useState(null);
     const [highlightedFish, setHighlightedFish] = useState(null);
     const [hoveredStall, setHoveredStall] = useState(null);
+    const [vacatingStall, setVacatingStall] = useState(null);
+    const [vacateReason, setVacateReason] = useState('Lease Permit Expired');
+    const [vacateBusy, setVacateBusy] = useState(false);
+    const [vacateFeedback, setVacateFeedback] = useState('');
     const role = getUserRole();
 
     const handleZoomIn = () => setZoom(prev => Math.min(prev + 0.25, 2.5));
@@ -41,23 +45,13 @@ const MarketMap = () => {
     const generateStalls = useCallback((apiData = []) => {
         const totalStalls = 30;
         const slotMap = new Map();
-        const unassigned = [];
 
         apiData.forEach((retailer) => {
             const normId = normalizeStallId(retailer.stall_number);
             if (/^F(0[1-9]|[12]\d|30)$/.test(normId) && !slotMap.has(normId)) {
                 slotMap.set(normId, retailer);
-            } else {
-                unassigned.push(retailer);
             }
         });
-
-        for (let i = 1; i <= totalStalls && unassigned.length > 0; i++) {
-            const stallId = `F${i.toString().padStart(2, '0')}`;
-            if (!slotMap.has(stallId)) {
-                slotMap.set(stallId, unassigned.shift());
-            }
-        }
 
         const stalls = [];
         const syncTimestamp = new Date().toLocaleString();
@@ -135,13 +129,11 @@ const MarketMap = () => {
 
         let socket;
         try {
-            const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-            const wsUrl = `${protocol}://${window.location.hostname}:8000/ws/updates/`;
-            socket = new WebSocket(wsUrl);
+            socket = new WebSocket(getWsUrl());
             socket.onmessage = (event) => {
                 try {
                     const data = JSON.parse(event.data);
-                    if (data.type === 'PRICE_UPDATE' || data.type === 'SUPPLY_UPDATE') {
+                    if (data.type === 'PRICE_UPDATE' || data.type === 'SUPPLY_UPDATE' || data.type === 'STALL_UPDATE') {
                         fetchMapData(true);
                     }
                 } catch (e) {
@@ -322,10 +314,54 @@ const MarketMap = () => {
         setSelectedStall(entry.bestStall);
     };
 
+    const handleConfirmVacate = async () => {
+        if (!vacatingStall || !vacatingStall.retailer_id) return;
+        setVacateBusy(true);
+        try {
+            const res = await api.post(`retailers/${vacatingStall.retailer_id}/vacate/`, {
+                reason: vacateReason
+            });
+            setVacatingStall(null);
+            setVacateFeedback(res.data?.message || `Stall ${vacatingStall.id} is now vacant.`);
+            setTimeout(() => setVacateFeedback(''), 6000);
+            await fetchMapData(true);
+        } catch (err) {
+            console.error('Failed to vacate stall:', err);
+            alert(err.response?.data?.error || 'Failed to mark stall as vacant.');
+        } finally {
+            setVacateBusy(false);
+        }
+    };
+
     if (loading) return <LoadingSpinner />;
 
     return (
         <div className="page-fade-in map-page-container">
+            {vacateFeedback && (
+                <div style={{
+                    marginBottom: '14px',
+                    padding: '10px 14px',
+                    background: '#ecfdf5',
+                    border: '1px solid #86efac',
+                    borderRadius: '8px',
+                    color: '#166534',
+                    fontSize: '0.82rem',
+                    fontWeight: '700',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px'
+                }}>
+                    <span>✓ {vacateFeedback}</span>
+                    <button
+                        type="button"
+                        onClick={() => setVacateFeedback('')}
+                        style={{ background: 'none', border: 'none', color: '#166534', fontWeight: '800', cursor: 'pointer' }}
+                    >
+                        ✕
+                    </button>
+                </div>
+            )}
 
             {/* SEARCH & FILTER SECTION */}
             <div className="map-search-section">
@@ -743,14 +779,14 @@ const MarketMap = () => {
                                                 textTransform: 'uppercase',
                                                 border: `1px solid ${getStatusColor(selectedStall.status, false)}35`
                                             }}>
-                                                ● {selectedStall.status.replace('_', ' ')}
+                                                ● {selectedStall.status === 'inactive' ? 'vacant' : selectedStall.status.replace('_', ' ')}
                                             </span>
                                         </div>
                                     </div>
 
                                     <div style={{ 
                                         display: 'grid', 
-                                        gridTemplateColumns: '1fr 1fr', 
+                                        gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', 
                                         gap: '12px', 
                                         marginBottom: '16px', 
                                         padding: '10px 12px',
@@ -891,22 +927,70 @@ const MarketMap = () => {
                                         </>
                                     )}
                                     {(role === 'admin' || role === 'staff') && selectedStall.status !== 'inactive' && (
-                                        <button 
-                                            onClick={() => navigate('/retailers', { state: { editStall: selectedStall.retailer_id || selectedStall.raw_stall_number || selectedStall.id } })}
-                                            style={{ 
-                                                flex: 1, 
-                                                padding: '10px', 
-                                                background: '#1e293b', 
-                                                color: 'white', 
-                                                border: 'none', 
-                                                borderRadius: 'var(--radius-sm)', 
-                                                cursor: 'pointer',
-                                                fontWeight: '700',
-                                                fontSize: '0.78rem'
-                                            }}
-                                        >
-                                            Edit Retailer
-                                        </button>
+                                        <>
+                                            {selectedStall.retailer_id && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => navigate('/my-stall', {
+                                                        state: {
+                                                            retailerId: selectedStall.retailer_id,
+                                                            stallNumber: selectedStall.id
+                                                        }
+                                                    })}
+                                                    style={{
+                                                        flex: 1,
+                                                        padding: '10px',
+                                                        background: 'var(--primary-navy)',
+                                                        color: 'white',
+                                                        border: 'none',
+                                                        borderRadius: 'var(--radius-sm)',
+                                                        cursor: 'pointer',
+                                                        fontWeight: '700',
+                                                        fontSize: '0.78rem'
+                                                    }}
+                                                >
+                                                    Manage Fish
+                                                </button>
+                                            )}
+                                            <button 
+                                                onClick={() => navigate('/retailers', { state: { editStall: selectedStall.retailer_id || selectedStall.raw_stall_number || selectedStall.id } })}
+                                                style={{ 
+                                                    flex: 1, 
+                                                    padding: '10px', 
+                                                    background: '#1e293b', 
+                                                    color: 'white', 
+                                                    border: 'none', 
+                                                    borderRadius: 'var(--radius-sm)', 
+                                                    cursor: 'pointer',
+                                                    fontWeight: '700',
+                                                    fontSize: '0.78rem'
+                                                }}
+                                            >
+                                                Edit Retailer
+                                            </button>
+                                            {selectedStall.retailer_id && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setVacateReason('Lease Permit Expired');
+                                                        setVacatingStall(selectedStall);
+                                                    }}
+                                                    style={{
+                                                        flex: 1,
+                                                        padding: '10px',
+                                                        background: '#fef2f2',
+                                                        color: '#b91c1c',
+                                                        border: '1px solid #fca5a5',
+                                                        borderRadius: 'var(--radius-sm)',
+                                                        cursor: 'pointer',
+                                                        fontWeight: '700',
+                                                        fontSize: '0.78rem'
+                                                    }}
+                                                >
+                                                    Make Vacant
+                                                </button>
+                                            )}
+                                        </>
                                     )}
                                 </div>
                             </Card>
@@ -1048,6 +1132,108 @@ const MarketMap = () => {
                     )}
                 </div>
             </div>
+
+            {vacatingStall && (
+                <div
+                    onClick={() => !vacateBusy && setVacatingStall(null)}
+                    style={{
+                        position: 'fixed',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        background: 'rgba(15, 23, 42, 0.58)',
+                        backdropFilter: 'blur(3px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '16px',
+                        boxSizing: 'border-box',
+                        zIndex: 1200
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            background: '#ffffff',
+                            border: '1px solid #e2e8f0',
+                            borderTop: '4px solid #dc2626',
+                            borderRadius: '10px',
+                            width: '100%',
+                            maxWidth: '440px',
+                            padding: '22px',
+                            boxShadow: '0 20px 35px rgba(15, 23, 42, 0.2)'
+                        }}
+                    >
+                        <h3 style={{ margin: '0 0 6px', color: '#0f172a', fontSize: '1.05rem', fontWeight: '800' }}>
+                            Make Stall {vacatingStall.id} Vacant?
+                        </h3>
+                        <p style={{ margin: '0 0 14px', color: '#475569', fontSize: '0.82rem', lineHeight: '1.5' }}>
+                            This will record <strong>{vacatingStall.business_name}</strong> ({vacatingStall.vendor_name}) in Stall Ownership History, clear active stall inventory, and open <strong>Stall {vacatingStall.id}</strong> as <strong>Vacant</strong> on the Floor Plan Map, Port Directory, and Retailer Registration page.
+                        </p>
+                        <div style={{ marginBottom: '16px' }}>
+                            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '700', color: '#475569', marginBottom: '5px' }}>
+                                Reason for Vacating Stall
+                            </label>
+                            <select
+                                value={vacateReason}
+                                onChange={(e) => setVacateReason(e.target.value)}
+                                style={{
+                                    width: '100%',
+                                    padding: '9px 10px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    fontSize: '0.82rem',
+                                    color: '#0f172a',
+                                    background: '#ffffff'
+                                }}
+                            >
+                                <option value="Lease Permit Expired">Lease Permit Expired</option>
+                                <option value="Voluntary Stall Surrender">Voluntary Stall Surrender</option>
+                                <option value="Non-Renewal of Contract">Non-Renewal of Contract</option>
+                                <option value="Transferred / Reassigned by Port Admin">Transferred / Reassigned by Port Admin</option>
+                                <option value="Account Closed / Inactive">Account Closed / Inactive</option>
+                            </select>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                            <button
+                                type="button"
+                                disabled={vacateBusy}
+                                onClick={() => setVacatingStall(null)}
+                                style={{
+                                    padding: '8px 16px',
+                                    background: '#f8fafc',
+                                    border: '1px solid #cbd5e1',
+                                    color: '#334155',
+                                    borderRadius: '6px',
+                                    cursor: 'pointer',
+                                    fontWeight: '700',
+                                    fontSize: '0.8rem'
+                                }}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={vacateBusy}
+                                onClick={handleConfirmVacate}
+                                style={{
+                                    padding: '8px 16px',
+                                    background: '#dc2626',
+                                    border: 'none',
+                                    color: '#ffffff',
+                                    borderRadius: '6px',
+                                    cursor: vacateBusy ? 'wait' : 'pointer',
+                                    fontWeight: '700',
+                                    fontSize: '0.8rem'
+                                }}
+                            >
+                                {vacateBusy ? 'Vacating...' : `Confirm — Make ${vacatingStall.id} Vacant`}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <style>
                 {`
@@ -1284,9 +1470,19 @@ const MarketMap = () => {
                     }
                     .map-scroll-wrapper {
                         padding: 10px;
+                        justify-content: flex-start;
+                        align-items: flex-start;
+                        -webkit-overflow-scrolling: touch;
+                    }
+                    .map-svg-container {
+                        min-width: 680px;
                     }
                     .map-view-card {
-                        min-height: 340px;
+                        min-height: 360px;
+                    }
+                    .info-panel-container {
+                        height: auto;
+                        max-height: 540px;
                     }
                 }
                 `}

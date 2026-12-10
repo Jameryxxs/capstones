@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ecfeff"/>
+            <stop offset="100%" stop-color="#f8fafc"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0d9488" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Rastrelliger brachysoma</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0f766e"/>
+                <stop offset="38%" stop-color="#14b8a6"/>
+                <stop offset="58%" stop-color="#e2e8f0"/>
+                <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+        </defs>
+        <!-- Deeply forked yellowish tail -->
+        <polygon points="470,128 548,72 520,128 548,184" fill="#eab308" opacity="0.88" stroke="#1e293b" stroke-width="2"/>
+        <!-- Dorsal fins & finlets -->
+        <polygon points="196,76 244,40 274,76" fill="#0d9488" stroke="#0f172a" stroke-width="1.6"/>
+        <polygon points="296,76 372,78 386,104 296,92" fill="#14b8a6" stroke="#0f172a" stroke-width="1.5"/>
+        <polygon points="400,104 408,95 414,108" fill="#ca8a04"/>
+        <polygon points="420,110 428,101 434,114" fill="#ca8a04"/>
+        <polygon points="440,116 448,107 454,120" fill="#ca8a04"/>
+        <polygon points="302,182 374,180 386,154 302,168" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+        <!-- Deeper, shorter chubby mackerel body (vs Alumahan) -->
+        <path d="M 76,128 C 128,56 248,50 360,80 C 420,96 456,114 476,128 C 456,142 420,160 360,176 C 248,206 128,200 76,128 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+        <!-- Row of dark dots along dorsal base -->
+        <g fill="#134e4a">
+            <circle cx="215" cy="84" r="3.5"/><circle cx="242" cy="81" r="3.5"/><circle cx="270" cy="80" r="3.5"/>
+            <circle cx="298" cy="82" r="3.5"/><circle cx="326" cy="86" r="3.5"/><circle cx="354" cy="92" r="3.5"/>
+        </g>
+        <path d="M 152,86 Q 174,128 148,172" fill="none" stroke="#1e293b" stroke-width="2.5"/>
+        <polygon points="168,132 228,116 218,148" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+        <circle cx="116" cy="118" r="10.5" fill="#fef08a" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="116" cy="118" r="5" fill="#0f172a"/>
+        <path d="M 76,128 L 122,138" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Shorter, deeper body than Alumahan</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Dark spots along teal-green back</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Bright silver sides & yellow tail</text>
+    </g>
+</svg>

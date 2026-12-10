@@ -1,11 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import api from '../api';
+import api, {
+    getUserRole,
+    getRoleHomePath,
+    authApi,
+    retailerApi,
+    priceApi,
+    supplyApi,
+    deliveryApi
+} from '../api';
 import mainLogo from '../logo.svg';
 import heroBackground from '../Gemini_Generated_Image_qjmdcgqjmdcgqjmd.png';
 
 const Landing = () => {
     const navigate = useNavigate();
+    const isAuthenticated = Boolean(localStorage.getItem('access_token'));
+    const userRole = (isAuthenticated ? getUserRole() : null) || 'guest';
+
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
     const [publicData, setPublicData] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -14,6 +25,20 @@ const Landing = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [showAllSpecies, setShowAllSpecies] = useState(false);
     const [selectedSpecies, setSelectedSpecies] = useState(null);
+
+    // Role-specific live context state
+    const [roleData, setRoleData] = useState({
+        displayName: '',
+        pendingApps: 0,
+        occupiedStalls: 0,
+        vacantStalls: 0,
+        totalStalls: 30,
+        retailerProfile: null,
+        retailerListings: 0,
+        retailerLowOrOut: 0,
+        supplierProfile: null,
+        supplierDeliveries: 0
+    });
 
     const slides = [
         '/carousell/slide1.png',
@@ -24,11 +49,12 @@ const Landing = () => {
     ];
 
     useEffect(() => {
+        if (userRole !== 'guest') return undefined;
         const timer = setInterval(() => {
             setCurrentSlide(prev => (prev + 1) % slides.length);
         }, 4000);
         return () => clearInterval(timer);
-    }, [slides.length]);
+    }, [slides.length, userRole]);
 
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -44,8 +70,87 @@ const Landing = () => {
                 setLoading(false);
             });
 
+        // Fetch lightweight role-specific context when signed in
+        const loadRoleContext = async () => {
+            if (userRole === 'admin') {
+                const [meRes, appsRes, availRes] = await Promise.all([
+                    authApi.getMe().catch(() => ({ data: {} })),
+                    api.get('applications/').catch(() => ({ data: [] })),
+                    api.get('applications/stall_availability/').catch(() => ({ data: {} }))
+                ]);
+                const me = meRes.data || {};
+                const fullName = `${me.first_name || ''} ${me.last_name || ''}`.trim() || me.username || 'Port Administrator';
+                const pendingCount = Array.isArray(appsRes.data)
+                    ? appsRes.data.filter(a => a.status === 'pending').length
+                    : 0;
+                const avail = availRes.data || {};
+                setRoleData(prev => ({
+                    ...prev,
+                    displayName: fullName,
+                    pendingApps: pendingCount,
+                    occupiedStalls: avail.occupied_count ?? 0,
+                    vacantStalls: avail.vacant_count ?? 0,
+                    totalStalls: avail.total_stalls ?? 30
+                }));
+            } else if (userRole === 'staff') {
+                const [meRes, availRes] = await Promise.all([
+                    authApi.getMe().catch(() => ({ data: {} })),
+                    api.get('applications/stall_availability/').catch(() => ({ data: {} }))
+                ]);
+                const me = meRes.data || {};
+                const fullName = `${me.first_name || ''} ${me.last_name || ''}`.trim() || me.username || 'Port Staff';
+                const avail = availRes.data || {};
+                setRoleData(prev => ({
+                    ...prev,
+                    displayName: fullName,
+                    occupiedStalls: avail.occupied_count ?? 0,
+                    vacantStalls: avail.vacant_count ?? 0,
+                    totalStalls: avail.total_stalls ?? 30
+                }));
+            } else if (userRole === 'retailer') {
+                const [retRes, pricesRes] = await Promise.all([
+                    retailerApi.getMe().catch(() => ({ data: null })),
+                    priceApi.getMine().catch(() => ({ data: [] }))
+                ]);
+                const ret = retRes.data;
+                const prices = Array.isArray(pricesRes.data) ? pricesRes.data : [];
+                // Deduplicate latest listing per fish species for clean count
+                const latestByFish = new Map();
+                prices.forEach(p => {
+                    if (!latestByFish.has(p.fish)) latestByFish.set(p.fish, p);
+                });
+                const uniqueListings = Array.from(latestByFish.values());
+                const lowOrOut = uniqueListings.filter(p => Number(p.quantity_available || 0) < 50).length;
+                setRoleData(prev => ({
+                    ...prev,
+                    displayName: ret?.business_name || ret?.owner_name || 'Stall Retailer',
+                    retailerProfile: ret,
+                    retailerListings: uniqueListings.length,
+                    retailerLowOrOut: lowOrOut
+                }));
+            } else if (userRole === 'supplier') {
+                const [supRes, delivRes] = await Promise.all([
+                    supplyApi.getMe().catch(() => ({ data: null })),
+                    deliveryApi.getAll().catch(() => ({ data: [] }))
+                ]);
+                const sup = supRes.data;
+                const allDelivs = Array.isArray(delivRes.data) ? delivRes.data : [];
+                const myDelivs = sup ? allDelivs.filter(d => d.supply_source === sup.id).length : 0;
+                setRoleData(prev => ({
+                    ...prev,
+                    displayName: sup?.boat_name || sup?.supplier_name || 'Port Supplier',
+                    supplierProfile: sup,
+                    supplierDeliveries: myDelivs
+                }));
+            }
+        };
+
+        if (userRole !== 'guest') {
+            loadRoleContext();
+        }
+
         return () => window.removeEventListener('resize', handleResize);
-    }, []);
+    }, [userRole]);
 
     const allPrices = useMemo(() => publicData?.prices || [], [publicData]);
     const summary = publicData?.summary || {};
@@ -65,50 +170,337 @@ const Landing = () => {
         return filteredPrices.slice(0, 10);
     }, [filteredPrices, showAllSpecies, searchQuery, categoryFilter]);
 
-    const capabilities = [
-        {
-            title: 'Up-to-Date Market Monitoring',
-            desc: 'Centralized dashboard visualizing daily fish transactions, species landings, active retailer volumes, and city population supply sufficiency.',
-            icon: '01',
-            path: '/dashboard',
-            actionLabel: 'Open Dashboard'
-        },
-        {
-            title: 'Machine Learning Price Forecasts',
-            desc: 'Uses a Scikit-Learn Random Forest Regressor to output 7-day price predictions based on historical price lags, landed volume, and seasonal weather.',
-            icon: '02',
-            path: '/prices',
-            actionLabel: 'View Price Forecasts'
-        },
-        {
-            title: 'GIS Vessel & Origin Tracking',
-            desc: 'Interactive positioning map of fishing vessels and municipal fishing grounds powered by React-Leaflet with Haversine distance-based ETAs.',
-            icon: '03',
-            path: '/monitoring',
-            actionLabel: 'Open Live GIS Map'
-        },
-        {
-            title: 'Interactive SVG Stall Floor Plan',
-            desc: 'Architectural floor plan of 30 market stalls (F01–F30) across Sections Alpha, Bravo, and Charlie, linking stalls directly to lowest daily fish prices.',
-            icon: '04',
-            path: '/market-map',
-            actionLabel: 'Explore Stall Map'
-        },
-        {
-            title: 'Automated PDF Bulletin Engine',
-            desc: 'Compiles aggregated retail pricing, active stalls, and port landings into standardized, downloadable market bulletins using ReportLab.',
-            icon: '05',
-            path: '/reports',
-            actionLabel: 'View Market Reports'
-        },
-        {
-            title: 'Real-Time Advisory & Alert Feeds',
-            desc: 'Asynchronous notification system broadcasting coastal wind advisories, supply drop alerts, and port bulletins via Django Channels.',
-            icon: '06',
-            path: '/dashboard',
-            actionLabel: 'View Live Advisories'
+    const capabilities = useMemo(() => {
+        if (userRole === 'admin') {
+            return [
+                {
+                    title: 'Account Applications & Stall Approval',
+                    desc: 'Review pending retailer and supplier applications, enforce vacant-stall assignment (F01–F30), and issue temporary login credentials.',
+                    icon: '01',
+                    path: '/applications',
+                    actionLabel: roleData.pendingApps > 0 ? `Review ${roleData.pendingApps} Pending` : 'Open Applications'
+                },
+                {
+                    title: 'Interactive Stall Map & Vacate Controls',
+                    desc: 'Monitor real-time stall occupancy across Sections Alpha, Bravo, and Charlie, inspect vendor stock, or vacate inactive stalls in one click.',
+                    icon: '02',
+                    path: '/market-map',
+                    actionLabel: 'Open Stall Map'
+                },
+                {
+                    title: 'Assisted Retailer Stall Manager',
+                    desc: 'Add, update, or restock fish listings on behalf of any active market stall with instant Stall Map sync and automatic owner notifications.',
+                    icon: '03',
+                    path: '/my-stall',
+                    actionLabel: 'Manage Stalls'
+                },
+                {
+                    title: '7-Day AI Forecasting & Analytics',
+                    desc: 'Analyze Random Forest 7-day retail price predictions, seasonal volume trends, and Lucena City population supply sufficiency.',
+                    icon: '04',
+                    path: '/analytics',
+                    actionLabel: 'Open Analytics'
+                },
+                {
+                    title: 'User Accounts & Credential Vault',
+                    desc: 'Manage admin, staff, retailer, and supplier accounts with passcode-protected credential recovery and role governance.',
+                    icon: '05',
+                    path: '/staff-management',
+                    actionLabel: 'Manage Users'
+                },
+                {
+                    title: 'Automated Bantay Presyo Reports',
+                    desc: 'Generate official PFDA daily price bulletins in PDF format and publish live WebSocket advisories across all port users.',
+                    icon: '06',
+                    path: '/reports',
+                    actionLabel: 'Open Reports'
+                }
+            ];
         }
-    ];
+        if (userRole === 'staff') {
+            return [
+                {
+                    title: 'Official Port Supply Data Entry',
+                    desc: 'Record verified landed fish volumes (kg), fishing ground origins, and vessel arrivals with offline IndexedDB queuing on the pier.',
+                    icon: '01',
+                    path: '/data-entry',
+                    actionLabel: 'Open Supply Entry'
+                },
+                {
+                    title: 'Assisted Retailer Stall Manager',
+                    desc: 'Select any active stall (F01–F30) to add fish species, adjust retail prices (₱/kg), or update table stock on behalf of busy retailers.',
+                    icon: '02',
+                    path: '/my-stall',
+                    actionLabel: 'Manage Stalls'
+                },
+                {
+                    title: 'Publish Port Advisories & Bulletins',
+                    desc: 'Post urgent weather warnings, port unloading schedules, and market notices with instant WebSocket broadcast to all users.',
+                    icon: '03',
+                    path: '/bulletin-management',
+                    actionLabel: 'Manage Bulletins'
+                },
+                {
+                    title: 'Live GIS Vessel & Origin Monitoring',
+                    desc: 'Track incoming fishing vessels and cold-chain trucks with real-time GPS positioning, distance, and port arrival ETAs.',
+                    icon: '04',
+                    path: '/monitoring',
+                    actionLabel: 'Open Live Map'
+                },
+                {
+                    title: 'Interactive Stall Floor Plan',
+                    desc: 'Inspect all 30 market stalls, check stock alerts, jump directly to edit stall fish listings, or mark surrendered stalls vacant.',
+                    icon: '05',
+                    path: '/market-map',
+                    actionLabel: 'Explore Stall Map'
+                },
+                {
+                    title: 'Market Reports & Price Analytics',
+                    desc: 'Export daily PFDA Bantay Presyo PDF bulletins and monitor 7-day AI price trends and supply sufficiency benchmarks.',
+                    icon: '06',
+                    path: '/reports',
+                    actionLabel: 'View Reports'
+                }
+            ];
+        }
+        if (userRole === 'retailer') {
+            return [
+                {
+                    title: 'My Stall Fish Prices & Table Stock',
+                    desc: 'Post available fish species, update daily retail prices (₱/kg), use 1-tap quick deduct (-10 kg / Sold Out), and queue entries offline.',
+                    icon: '01',
+                    path: '/my-stall',
+                    actionLabel: 'Open My Stall'
+                },
+                {
+                    title: 'Interactive Stall Map & Floor Position',
+                    desc: 'See how buyers view your stall on the 30-stall market floor plan and check surrounding stall availability in real time.',
+                    icon: '02',
+                    path: '/market-map',
+                    actionLabel: 'Locate My Stall'
+                },
+                {
+                    title: 'Live Port Price Comparison',
+                    desc: 'Compare daily retail offers across stalls to stay competitive and spot the current Best Price per fish species.',
+                    icon: '03',
+                    path: '/prices',
+                    actionLabel: 'Compare Prices'
+                },
+                {
+                    title: 'Incoming Supply & Live Vessel Radar',
+                    desc: 'Watch incoming fishing vessels and delivery trucks heading to Lucena Fish Port so you can plan your morning restocking.',
+                    icon: '04',
+                    path: '/monitoring',
+                    actionLabel: 'Track Incoming Supply'
+                },
+                {
+                    title: 'Market Dashboard & Port Bulletins',
+                    desc: 'Review daily landed port volume, coastal weather conditions, and official PFDA market advisories in one place.',
+                    icon: '05',
+                    path: '/dashboard',
+                    actionLabel: 'Open Dashboard'
+                },
+                {
+                    title: 'Daily Bantay Presyo Bulletins',
+                    desc: 'View and download official PFDA Lucena Fish Port daily price monitoring reports for your stall records.',
+                    icon: '06',
+                    path: '/reports',
+                    actionLabel: 'View Reports'
+                }
+            ];
+        }
+        if (userRole === 'supplier') {
+            return [
+                {
+                    title: 'My Vessel & Live Phone GPS Tracker',
+                    desc: 'Update your vessel or truck operational status (At Sea, In Transit, Docked) and stream live smartphone GPS directly to the port.',
+                    icon: '01',
+                    path: '/my-stall',
+                    actionLabel: 'Open My Vessel & GPS'
+                },
+                {
+                    title: 'Live Geographic Fleet & ETA Map',
+                    desc: 'Monitor your live GPS position, remaining nautical distance, and estimated time of arrival into Dalahican Fish Port.',
+                    icon: '02',
+                    path: '/monitoring',
+                    actionLabel: 'Open Live GIS Map'
+                },
+                {
+                    title: 'Today’s Retail Fish Prices',
+                    desc: 'Check prevailing port retail prices per species across active market stalls before landing and negotiating wholesale catch.',
+                    icon: '03',
+                    path: '/prices',
+                    actionLabel: 'View Live Prices'
+                },
+                {
+                    title: 'Port Weather & Market Demand',
+                    desc: 'Monitor Dalahican marine wind speeds, daily landed port supply sufficiency, and active market advisories.',
+                    icon: '04',
+                    path: '/dashboard',
+                    actionLabel: 'Open Dashboard'
+                },
+                {
+                    title: 'Verified Retailers & Port Directory',
+                    desc: 'Browse active stall operators (F01–F30) and registered fishing fleet contacts within the Lucena Fish Port Complex.',
+                    icon: '05',
+                    path: '/retailers',
+                    actionLabel: 'Open Port Directory'
+                },
+                {
+                    title: 'Official Port Bulletins & Reports',
+                    desc: 'Download daily PFDA Bantay Presyo summaries and stay updated on unloading guidelines and coastal advisories.',
+                    icon: '06',
+                    path: '/reports',
+                    actionLabel: 'View Reports'
+                }
+            ];
+        }
+        return [
+            {
+                title: 'Daily Fish Market Overview',
+                desc: 'View today’s best-value fish species, open market stalls, live Lucena port weather, and daily supply availability at a glance.',
+                icon: '01',
+                path: '/dashboard',
+                actionLabel: 'Open Market Dashboard'
+            },
+            {
+                title: 'Compare Fish Prices by Stall',
+                desc: 'Search and compare daily retail prices (₱/kg) across active stalls, filter by saltwater or freshwater, and spot the lowest offer today.',
+                icon: '02',
+                path: '/prices',
+                actionLabel: 'Compare Today’s Prices'
+            },
+            {
+                title: 'Interactive 30-Stall Floor Plan',
+                desc: 'Browse Sections Alpha, Bravo, and Charlie (F01–F30) to locate which stall sells your preferred fish at the best price and check live stock.',
+                icon: '03',
+                path: '/market-map',
+                actionLabel: 'Explore Stall Map'
+            },
+            {
+                title: 'Live Incoming Vessels & Catch Origins',
+                desc: 'Track fishing boats and cold-chain trucks arriving at Lucena Fish Port and see which Quezon fishing grounds supplied today’s fresh catch.',
+                icon: '04',
+                path: '/monitoring',
+                actionLabel: 'Open Live Supply Map'
+            },
+            {
+                title: 'Verified Port Directory',
+                desc: 'Look up accredited market stall owners, stall numbers, contact details, and registered fishing vessels operating inside the port complex.',
+                icon: '05',
+                path: '/retailers',
+                actionLabel: 'Browse Port Directory'
+            },
+            {
+                title: 'Apply for a Vacant Market Stall',
+                desc: 'Prospective fish retailers and suppliers can view live vacant stalls (F01–F30), submit an online application, and track approval status.',
+                icon: '06',
+                path: '/register',
+                actionLabel: 'Apply Online'
+            }
+        ];
+    }, [userRole, roleData.pendingApps]);
+
+    const roleHeroConfig = useMemo(() => {
+        if (userRole === 'admin') {
+            return {
+                badge: 'PORT ADMINISTRATOR PORTAL',
+                badgeBg: '#0f172a',
+                badgeColor: '#ffffff',
+                title: `Welcome, ${roleData.displayName || 'Port Admin'}`,
+                subtitle: 'Oversee Lucena Fish Port Complex operations, approve vacant stall applications, monitor supply sufficiency, and govern user accounts.',
+                primaryBtn: { label: 'OPEN ADMIN DASHBOARD', to: '/dashboard' },
+                secondaryBtn: {
+                    label: roleData.pendingApps > 0 ? `REVIEW APPLICATIONS (${roleData.pendingApps})` : 'MANAGE STALL MAP',
+                    to: roleData.pendingApps > 0 ? '/applications' : '/market-map'
+                },
+                quickLinks: [
+                    { label: 'Manage Stalls & Fish →', to: '/my-stall' },
+                    { label: 'User Accounts & Vault →', to: '/staff-management' },
+                    { label: 'AI Analytics →', to: '/analytics' },
+                    { label: 'Bantay Presyo Reports →', to: '/reports' }
+                ],
+                stats: [
+                    { label: 'Pending Applications', value: String(roleData.pendingApps), accent: roleData.pendingApps > 0 ? '#d97706' : '#059669', to: '/applications' },
+                    { label: 'Stall Occupancy', value: `${roleData.occupiedStalls}/${roleData.totalStalls} (${roleData.vacantStalls} Vacant)`, accent: '#0284c7', to: '/market-map' },
+                    { label: 'Species Monitored', value: `${summary.total_species || allPrices.length} Species`, accent: '#0f172a', to: '/prices' }
+                ],
+                sectionTitle: 'Administrator Workspace Modules'
+            };
+        }
+        if (userRole === 'staff') {
+            return {
+                badge: 'PORT STAFF OPERATIONS DESK',
+                badgeBg: '#0284c7',
+                badgeColor: '#ffffff',
+                title: `Welcome, ${roleData.displayName || 'Port Staff'}`,
+                subtitle: 'Encode official port fish landings on the wharf, assist retailers with stall fish and prices, and broadcast daily port bulletins.',
+                primaryBtn: { label: 'OPEN OFFICIAL SUPPLY ENTRY', to: '/data-entry' },
+                secondaryBtn: { label: 'MANAGE RETAILER STALLS', to: '/my-stall' },
+                quickLinks: [
+                    { label: 'Market Dashboard →', to: '/dashboard' },
+                    { label: 'Post Port Bulletin →', to: '/bulletin-management' },
+                    { label: 'Interactive Stall Map →', to: '/market-map' },
+                    { label: 'Live Vessel Map →', to: '/monitoring' }
+                ],
+                stats: [
+                    { label: 'Active Stalls to Assist', value: `${roleData.occupiedStalls}/${roleData.totalStalls} Active`, accent: '#0284c7', to: '/my-stall' },
+                    { label: 'Vacant Stalls', value: `${roleData.vacantStalls} Vacant`, accent: '#059669', to: '/market-map' },
+                    { label: 'Field Sync Mode', value: 'Offline PWA Ready', accent: '#0f172a', to: '/data-entry' }
+                ],
+                sectionTitle: 'Port Staff Quick Modules'
+            };
+        }
+        if (userRole === 'retailer') {
+            const stallCode = roleData.retailerProfile?.stall_number || 'Active';
+            return {
+                badge: `RETAILER PORTAL • STALL ${stallCode}`,
+                badgeBg: '#059669',
+                badgeColor: '#ffffff',
+                title: `Welcome, ${roleData.displayName || 'Stall Owner'}`,
+                subtitle: 'Update your daily fish prices and table stock in real time, monitor competing stall offers, and watch incoming vessels arriving at port.',
+                primaryBtn: { label: `MANAGE MY STALL (${stallCode})`, to: '/my-stall' },
+                secondaryBtn: { label: 'VIEW MY STALL ON MAP', to: '/market-map' },
+                quickLinks: [
+                    { label: 'Compare Competitor Prices →', to: '/prices' },
+                    { label: 'Incoming Supply Vessels →', to: '/monitoring' },
+                    { label: 'Market Dashboard →', to: '/dashboard' },
+                    { label: 'Daily Reports →', to: '/reports' }
+                ],
+                stats: [
+                    { label: 'My Assigned Stall', value: `${stallCode} • ${roleData.retailerProfile?.status || 'Active'}`, accent: '#059669', to: '/market-map' },
+                    { label: 'My Listed Species', value: `${roleData.retailerListings} Fish Listed`, accent: '#0284c7', to: '/my-stall' },
+                    { label: 'Low / Sold-Out Alerts', value: roleData.retailerLowOrOut > 0 ? `${roleData.retailerLowOrOut} Needs Restock` : 'All Well Stocked', accent: roleData.retailerLowOrOut > 0 ? '#dc2626' : '#059669', to: '/my-stall' }
+                ],
+                sectionTitle: 'Retailer Stall Tools & Market Access'
+            };
+        }
+        if (userRole === 'supplier') {
+            const unitStatus = (roleData.supplierProfile?.status || 'docked').replace('_', ' ').toUpperCase();
+            return {
+                badge: 'SUPPLIER VESSEL & GPS PORTAL',
+                badgeBg: '#d97706',
+                badgeColor: '#ffffff',
+                title: `Welcome, ${roleData.displayName || 'Port Supplier'}`,
+                subtitle: 'Broadcast live smartphone GPS telemetry to the Lucena Fish Port radar, update vessel arrival status, and check today’s port fish prices.',
+                primaryBtn: { label: 'MY VESSEL & LIVE PHONE GPS', to: '/my-stall' },
+                secondaryBtn: { label: 'OPEN LIVE FLEET MAP', to: '/monitoring' },
+                quickLinks: [
+                    { label: 'Today’s Fish Prices →', to: '/prices' },
+                    { label: 'Port Dashboard & Weather →', to: '/dashboard' },
+                    { label: 'Port Directory →', to: '/retailers' },
+                    { label: 'Market Reports →', to: '/reports' }
+                ],
+                stats: [
+                    { label: 'Unit Status', value: unitStatus, accent: unitStatus === 'IN TRANSIT' ? '#0284c7' : '#059669', to: '/my-stall' },
+                    { label: 'Fishing Ground / Origin', value: roleData.supplierProfile?.location_name || 'Tayabas Bay', accent: '#0f172a', to: '/monitoring' },
+                    { label: 'Verified Landings', value: `${roleData.supplierDeliveries} Deliveries`, accent: '#d97706', to: '/my-stall' }
+                ],
+                sectionTitle: 'Supplier Voyage & Port Tools'
+            };
+        }
+        return null;
+    }, [userRole, roleData, summary.total_species, allPrices.length]);
 
     return (
         <div
@@ -149,60 +541,137 @@ const Landing = () => {
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',
-                            marginBottom: '24px'
+                            marginBottom: roleHeroConfig ? '18px' : '24px'
                         }}
                     >
                         <img
                             src={mainLogo}
                             alt="FishLedger Logo"
                             style={{
-                                width: isMobile ? '110px' : '145px',
+                                width: roleHeroConfig ? (isMobile ? '78px' : '96px') : (isMobile ? '110px' : '145px'),
                                 height: 'auto',
-                                marginBottom: '16px'
+                                marginBottom: roleHeroConfig ? '12px' : '16px'
                             }}
                         />
 
-                        <div
-                            style={{
-                                fontSize: isMobile ? '0.82rem' : '1rem',
-                                fontWeight: '800',
-                                letterSpacing: '3px',
-                                color: 'var(--accent-cyan)',
-                                textTransform: 'uppercase',
-                                marginBottom: '8px'
-                            }}
-                        >
-                            PFDA Lucena Fish Port Complex • Brgy. Dalahican
-                        </div>
+                        {roleHeroConfig ? (
+                            <>
+                                <div
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '7px',
+                                        padding: '5px 14px',
+                                        borderRadius: '999px',
+                                        background: roleHeroConfig.badgeBg,
+                                        color: roleHeroConfig.badgeColor,
+                                        fontSize: '0.72rem',
+                                        fontWeight: '800',
+                                        letterSpacing: '1.2px',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '12px'
+                                    }}
+                                >
+                                    <span>●</span>
+                                    <span>{roleHeroConfig.badge}</span>
+                                </div>
 
-                        <h1
-                            style={{
-                                fontSize: isMobile ? '2.8rem' : '4.8rem',
-                                margin: '0 0 12px 0',
-                                letterSpacing: '-2px',
-                                lineHeight: '1.08',
-                                fontWeight: '900',
-                                color: 'var(--primary-navy)'
-                            }}
-                        >
-                            FISHLEDGER
-                        </h1>
+                                <h1
+                                    style={{
+                                        fontSize: isMobile ? '2rem' : '3.1rem',
+                                        margin: '0 0 10px 0',
+                                        letterSpacing: '-1px',
+                                        lineHeight: '1.12',
+                                        fontWeight: '900',
+                                        color: 'var(--primary-navy)'
+                                    }}
+                                >
+                                    {roleHeroConfig.title}
+                                </h1>
+                            </>
+                        ) : (
+                            <>
+                                <div
+                                    style={{
+                                        fontSize: isMobile ? '0.82rem' : '1rem',
+                                        fontWeight: '800',
+                                        letterSpacing: '3px',
+                                        color: 'var(--accent-cyan)',
+                                        textTransform: 'uppercase',
+                                        marginBottom: '8px'
+                                    }}
+                                >
+                                    PFDA Lucena Fish Port Complex • Brgy. Dalahican
+                                </div>
+
+                                <h1
+                                    style={{
+                                        fontSize: isMobile ? '2.8rem' : '4.8rem',
+                                        margin: '0 0 12px 0',
+                                        letterSpacing: '-2px',
+                                        lineHeight: '1.08',
+                                        fontWeight: '900',
+                                        color: 'var(--primary-navy)'
+                                    }}
+                                >
+                                    FISHLEDGER
+                                </h1>
+                            </>
+                        )}
                     </div>
 
                     <h2
                         style={{
-                            fontSize: isMobile ? '0.95rem' : '1.15rem',
+                            fontSize: isMobile ? '0.95rem' : '1.1rem',
                             color: 'var(--text-muted)',
                             fontWeight: '500',
                             lineHeight: '1.6',
                             maxWidth: '760px',
-                            margin: '0 auto 32px',
+                            margin: roleHeroConfig ? '0 auto 24px' : '0 auto 32px',
                             textTransform: 'none',
                             letterSpacing: 'normal'
                         }}
                     >
-                        A Progressive Web App Fish Market Monitoring System with Retailer Information, Supply Source Identification, Automated Report Generation, and Predictive Analytics for Lucena Fish Port Complex.
+                        {roleHeroConfig
+                            ? roleHeroConfig.subtitle
+                            : 'A Progressive Web App Fish Market Monitoring System with Retailer Information, Supply Source Identification, Automated Report Generation, and Predictive Analytics for Lucena Fish Port Complex.'}
                     </h2>
+
+                    {/* Role-Specific Live Quick Metrics Strip (Authenticated Users) */}
+                    {roleHeroConfig && (
+                        <div
+                            style={{
+                                display: 'grid',
+                                gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)',
+                                gap: '12px',
+                                maxWidth: '820px',
+                                margin: '0 auto 24px'
+                            }}
+                        >
+                            {roleHeroConfig.stats.map((st, idx) => (
+                                <div
+                                    key={idx}
+                                    onClick={() => navigate(st.to)}
+                                    style={{
+                                        background: '#ffffff',
+                                        border: '1px solid var(--border-industrial)',
+                                        borderRadius: '10px',
+                                        padding: '13px 16px',
+                                        textAlign: 'left',
+                                        cursor: 'pointer',
+                                        boxShadow: '0 2px 8px rgba(15, 23, 42, 0.05)'
+                                    }}
+                                >
+                                    <div style={{ fontSize: '0.68rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                                        {st.label}
+                                    </div>
+                                    <div style={{ fontSize: '1.05rem', fontWeight: '900', color: st.accent, marginTop: '4px' }}>
+                                        {st.value}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
 
                     {/* Primary & Secondary Action Buttons */}
                     <div
@@ -216,7 +685,7 @@ const Landing = () => {
                         }}
                     >
                         <Link
-                            to="/dashboard"
+                            to={roleHeroConfig ? roleHeroConfig.primaryBtn.to : getRoleHomePath(userRole)}
                             className="btn-primary"
                             style={{
                                 textDecoration: 'none',
@@ -229,10 +698,10 @@ const Landing = () => {
                                 boxSizing: 'border-box'
                             }}
                         >
-                            VIEW MARKET DASHBOARD
+                            {roleHeroConfig ? roleHeroConfig.primaryBtn.label : 'VIEW MARKET DASHBOARD'}
                         </Link>
                         <Link
-                            to="/market-map"
+                            to={roleHeroConfig ? roleHeroConfig.secondaryBtn.to : '/market-map'}
                             style={{
                                 textDecoration: 'none',
                                 padding: '14px 28px',
@@ -249,7 +718,7 @@ const Landing = () => {
                                 boxShadow: '0 2px 6px rgba(15, 23, 42, 0.06)'
                             }}
                         >
-                            FIND LOWEST STALL PRICES (MAP)
+                            {roleHeroConfig ? roleHeroConfig.secondaryBtn.label : 'FIND LOWEST STALL PRICES (MAP)'}
                         </Link>
                     </div>
 
@@ -264,23 +733,41 @@ const Landing = () => {
                             fontSize: '0.78rem',
                             fontWeight: '600',
                             color: 'var(--text-muted)',
-                            marginBottom: '44px'
+                            marginBottom: roleHeroConfig ? '8px' : '44px'
                         }}
                     >
-                        <Link to="/prices" style={{ color: 'var(--primary-navy)', textDecoration: 'none', fontWeight: '700' }}>
-                            7-Day AI Price Forecasts →
-                        </Link>
-                        <span>•</span>
-                        <Link to="/retailers" style={{ color: 'var(--primary-navy)', textDecoration: 'none', fontWeight: '700' }}>
-                            Port Directory (Stalls & Vessels) →
-                        </Link>
-                        <span>•</span>
-                        <Link to="/login" style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontWeight: '700' }}>
-                            Retailer / Staff Portal Sign In →
-                        </Link>
+                        {roleHeroConfig ? (
+                            roleHeroConfig.quickLinks.map((ql, idx) => (
+                                <React.Fragment key={ql.to + idx}>
+                                    {idx > 0 && <span>•</span>}
+                                    <Link to={ql.to} style={{ color: 'var(--primary-navy)', textDecoration: 'none', fontWeight: '700' }}>
+                                        {ql.label}
+                                    </Link>
+                                </React.Fragment>
+                            ))
+                        ) : (
+                            <>
+                                <Link to="/prices" style={{ color: 'var(--primary-navy)', textDecoration: 'none', fontWeight: '700' }}>
+                                    Compare Today’s Fish Prices →
+                                </Link>
+                                <span>•</span>
+                                <Link to="/monitoring" style={{ color: 'var(--primary-navy)', textDecoration: 'none', fontWeight: '700' }}>
+                                    Live Incoming Vessels →
+                                </Link>
+                                <span>•</span>
+                                <Link to="/retailers" style={{ color: 'var(--primary-navy)', textDecoration: 'none', fontWeight: '700' }}>
+                                    Port Directory (Stalls &amp; Vessels) →
+                                </Link>
+                                <span>•</span>
+                                <Link to="/login" style={{ color: 'var(--accent-cyan)', textDecoration: 'none', fontWeight: '700' }}>
+                                    Retailer / Staff Portal Sign In →
+                                </Link>
+                            </>
+                        )}
                     </div>
 
-                    {/* Auto-Swiping Carousel */}
+                    {/* Auto-Swiping Carousel (Shown for Public / Guest Visitors) */}
+                    {!roleHeroConfig && (
                     <div
                         style={{
                             width: '100%',
@@ -348,6 +835,7 @@ const Landing = () => {
                             ))}
                         </div>
                     </div>
+                    )}
                 </div>
             </section>
 
@@ -364,11 +852,12 @@ const Landing = () => {
                 {/* 4-Card Live Port Snapshot Strip */}
                 {!loading && publicData && (
                     <div
+                        className="mobile-kpi-grid"
                         style={{
                             display: 'grid',
                             gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-                            gap: '16px',
-                            marginBottom: '40px'
+                            gap: isMobile ? '10px' : '16px',
+                            marginBottom: isMobile ? '28px' : '40px'
                         }}
                     >
                         <div
@@ -433,7 +922,9 @@ const Landing = () => {
                         </div>
 
                         <div
-                            onClick={() => navigate('/market-map')}
+                            onClick={() => navigate('/market-map', {
+                                state: { highlightStall: summary.most_affordable_stall || 'F01' }
+                            })}
                             style={{
                                 background: '#ffffff',
                                 border: '1px solid var(--border-industrial)',
@@ -635,6 +1126,10 @@ const Landing = () => {
                                                         {fish.lowest_stall_number && (
                                                             <Link
                                                                 to="/market-map"
+                                                                state={{
+                                                                    highlightStall: fish.lowest_stall_number,
+                                                                    businessName: fish.lowest_retailer_name
+                                                                }}
                                                                 title={`Locate ${fish.lowest_retailer_name || 'Stall'} on Floor Plan`}
                                                                 style={{
                                                                     fontSize: '0.68rem',
@@ -773,18 +1268,18 @@ const Landing = () => {
             >
                 <div style={{ textAlign: 'center', marginBottom: '36px' }}>
                     <h2 style={{ fontSize: '1.75rem', fontWeight: '800', letterSpacing: '-0.5px', color: 'var(--primary-navy)', margin: '0 0 6px 0' }}>
-                        SYSTEM OPERATION CAPABILITIES
+                        {roleHeroConfig ? 'ROLE WORKSPACE MODULES' : 'WHAT YOU CAN DO ON FISHLEDGER'}
                     </h2>
                     <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem', fontWeight: '600', margin: 0 }}>
-                        Core Functional Modules of the FishLedger Port Monitoring Platform
+                        {roleHeroConfig ? roleHeroConfig.sectionTitle : 'Public Tools for Lucena Fish Port Buyers, Visitors, and New Applicants'}
                     </p>
                 </div>
 
                 <div
                     style={{
                         display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-                        gap: '20px'
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+                        gap: isMobile ? '14px' : '20px'
                     }}
                 >
                     {capabilities.map((pillar, i) => (
@@ -792,7 +1287,7 @@ const Landing = () => {
                             key={i}
                             onClick={() => navigate(pillar.path)}
                             style={{
-                                padding: '26px',
+                                padding: isMobile ? '18px' : '26px',
                                 textAlign: 'left',
                                 position: 'relative',
                                 borderRadius: 'var(--radius-md)',
@@ -1143,7 +1638,12 @@ const Landing = () => {
 
                                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                                     <button
-                                        onClick={() => navigate('/market-map')}
+                                        onClick={() => navigate('/market-map', {
+                                            state: {
+                                                highlightStall: selectedSpecies.lowest_stall_number,
+                                                businessName: selectedSpecies.lowest_retailer_name
+                                            }
+                                        })}
                                         className="btn-primary"
                                         style={{
                                             padding: '10px 16px',

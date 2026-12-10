@@ -3,8 +3,7 @@ import api from '../api';
 import Card from '../components/Card';
 import { 
     Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-    ScatterChart, Scatter, ZAxis, BarChart, Bar, LineChart, Line, Legend, ComposedChart,
-    PieChart, Pie, Cell
+    ScatterChart, Scatter, ZAxis, BarChart, Bar, LineChart, Line, Legend, ComposedChart
 } from 'recharts';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -71,8 +70,8 @@ const Analytics = () => {
     const [compareDays, setCompareDays] = useState(30);
     const [historicalData, setHistoricalData] = useState(null);
     const [historyRange, setHistoryRange] = useState('all');
-    const [historyStartDate, setHistoryStartDate] = useState('2020-11-28');
-    const [historyEndDate, setHistoryEndDate] = useState('2026-11-28');
+    const [historyStartDate, setHistoryStartDate] = useState('2023-09-22');
+    const [historyEndDate, setHistoryEndDate] = useState(new Date().toISOString().slice(0, 10));
     const [stabilityData, setStabilityData] = useState({ status: 'Stable', volatility: 0 });
     const [aiReport, setAiReport] = useState(null);
     const [generatingReport, setGeneratingReport] = useState(false);
@@ -286,7 +285,7 @@ const Analytics = () => {
             comparison: `Comparative Species Price Analysis`,
             historical_comparison: `Month-over-Month Historical Price Comparison — ${currentFishName}`,
             suppliers: `Regional Supply Source Volume Performance`,
-            top_species: `Top 10 Landed Fish Species — Q${selectedQuarter} ${selectedYear}`,
+            top_species: `Top 10 Landed Fish Species — ${selectedQuarter === 'all' ? 'Full Year' : `Q${selectedQuarter}`} ${selectedYear}`,
             vessel_arrivals: `Quarterly Port Supply Landings — Year ${selectedYear}`,
             ai_report: `PFDA Lucena Fish Port Complex Executive Market Report`
         };
@@ -756,107 +755,365 @@ const Analytics = () => {
         return null;
     };
 
-    const getDynamicInsight = () => {
-        if (loading) return "Analyzing historical port records...";
-        if (error) return "Unable to generate insights due to data error.";
+    const getStructuredInsight = () => {
+        if (loading) {
+            return {
+                badge: 'ANALYZING',
+                tone: 'info',
+                finding: 'Analyzing verified PFDA-LFPC historical records...',
+                evidence: [],
+                recommendation: ''
+            };
+        }
+        if (error) {
+            return {
+                badge: 'DATA ERROR',
+                tone: 'danger',
+                finding: 'Unable to generate analytical summary due to a data retrieval error.',
+                evidence: [error],
+                recommendation: 'Verify backend API connectivity or switch to another species.'
+            };
+        }
 
         const currentFishName = fishes.find(f => f.id === parseInt(selectedFish, 10))?.fish_name || 'this species';
 
         if (activeTab === 'forecast') {
-            if (!forecastData || forecastData.length < 2) return "Insufficient data to project price movements.";
-            const basePrice = modelMetrics?.latest_actual_price || forecastData[0].price;
-            const lastPrice = forecastData[forecastData.length - 1].price;
-            const avgConfidence = modelMetrics?.avg_confidence || (forecastData.reduce((acc, curr) => acc + curr.confidence, 0) / forecastData.length);
+            if (!forecastData || forecastData.length < 2) {
+                return {
+                    badge: 'LIMITED DATA',
+                    tone: 'neutral',
+                    finding: `Insufficient historical observations to project wholesale price movements for ${currentFishName}.`,
+                    evidence: [],
+                    recommendation: 'Record additional PFDA-LFPC Bantay Presyo entries to unlock forecasting.'
+                };
+            }
+            const basePrice = Number(modelMetrics?.latest_actual_price ?? forecastData[0].price);
+            const lastPrice = Number(forecastData[forecastData.length - 1].price);
+            const avgConfidence = Number(
+                modelMetrics?.avg_confidence ??
+                (forecastData.reduce((acc, curr) => acc + (Number(curr.confidence) || 0), 0) / forecastData.length)
+            );
             const diff = lastPrice - basePrice;
             const percent = basePrice > 0 ? (diff / basePrice) * 100 : 0;
-            
-            let insight = `Random Forest Regression (trained on 5 years / ${modelMetrics?.training_days?.toLocaleString() || '1,757'} days) projects a ${percent > 1.5 ? 'rising' : percent < -1.5 ? 'declining' : 'stable'} trajectory for ${currentFishName}, moving from ₱${basePrice.toFixed(2)}/kg to ₱${lastPrice.toFixed(2)}/kg (${percent >= 0 ? '+' : ''}${percent.toFixed(1)}%).`;
-            if (seasonalityProfile) {
-                insight += ` Days 1–7 incorporate day-by-day PFDA Dalahican coastal weather forecasts, while longer horizons follow ${seasonalityProfile.current_month_status}.`;
+            const trainingDays = Number(modelMetrics?.training_days || 0);
+            const spanYears = trainingDays > 0 ? (trainingDays / 365).toFixed(1) : '3.2';
+            const maeVal = modelMetrics?.mae != null ? `₱${Number(modelMetrics.mae).toFixed(2)}/kg` : null;
+            const isRising = percent > 1.5;
+            const isDeclining = percent < -1.5;
+            const directionWord = isRising ? 'rising' : isDeclining ? 'declining' : 'stable';
+
+            const evidence = [
+                `PFDA-LFPC Random Forest model trained on ${trainingDays > 0 ? `${trainingDays.toLocaleString()} market days (~${spanYears} yrs, 2023–2026)` : '2023–2026 PFDA-LFPC records'}${maeVal ? ` · Avg MAE ${maeVal}` : ''}.`,
+                `Projected wholesale benchmark: ₱${basePrice.toFixed(2)}/kg → ₱${lastPrice.toFixed(2)}/kg (${diff >= 0 ? '+' : ''}₱${diff.toFixed(2)}/kg) over ${forecastDays} days (Avg Confidence: ${Math.round(avgConfidence)}%).`
+            ];
+            if (seasonalityProfile?.current_month_status) {
+                evidence.push(`Season & Weather: Days 1–7 integrate PFDA Dalahican coastal forecasts; current biological phase is ${seasonalityProfile.current_month_status}.`);
             }
-            insight += ` Average model confidence: ${Math.round(avgConfidence)}%.`;
-            return insight;
+
+            let recommendation = `Wholesale benchmark is expected to remain steady — maintain normal daily stall procurement and standard cold-chain rotation.`;
+            if (isRising) {
+                recommendation = `Upward price pressure projected (+${percent.toFixed(1)}%). Institutional buyers and stalls should secure early allocations and monitor incoming vessel arrivals.`;
+            } else if (isDeclining) {
+                recommendation = `Favorable buying window projected (${percent.toFixed(1)}%). Expect softer wholesale rates; stalls can plan volume turnover promotions while supply holds strong.`;
+            }
+
+            return {
+                badge: isRising ? `RISING +${percent.toFixed(1)}%` : isDeclining ? `DECLINING ${percent.toFixed(1)}%` : `STABLE (${percent >= 0 ? '+' : ''}${percent.toFixed(1)}%)`,
+                tone: isRising ? 'warning' : isDeclining ? 'success' : 'info',
+                finding: `${currentFishName} wholesale price is projected to follow a ${directionWord} trajectory over the next ${forecastDays} days (₱${basePrice.toFixed(2)} → ₱${lastPrice.toFixed(2)}/kg).`,
+                evidence,
+                recommendation
+            };
         }
 
         if (activeTab === 'price_drivers' && priceDriversData?.drivers_summary) {
             const ds = priceDriversData.drivers_summary;
-            return (
-                `Price Drivers Analysis for ${currentFishName}: ` +
-                `(1) Lunar Cycle is entering ${ds.lunar.tomorrow_phase} (${ds.lunar.tomorrow_illumination_pct}% illumination — ${ds.lunar.fishing_window}); ` +
-                `(2) Supply vs. Demand ratio is at ${ds.supply_demand.sufficiency_ratio_pct}% of the ${ds.supply_demand.daily_demand_target_kg.toLocaleString()} kg/day target; ` +
-                `(3) Top supply origin is ${ds.origin.top_origin} (+${ds.origin.avg_transport_markup_pct}% average logistics markup); ` +
-                `(4) 5-Year Inflation (2022–2026) averages ${ds.inflation.annualized_rate_pct}% per year (₱${ds.inflation.price_2022} to ₱${ds.inflation.price_2026}/kg).`
-            );
+            const baseYr = ds.inflation.base_year || '2023';
+            const endYr = ds.inflation.end_year || '2026';
+            const annRate = Number(ds.inflation.annualized_rate_pct || 0);
+            const rateSign = annRate >= 0 ? '+' : '';
+            const sdRatio = Number(ds.supply_demand.sufficiency_ratio_pct || 100);
+
+            return {
+                badge: sdRatio < 95 ? 'TIGHT SUPPLY' : sdRatio > 110 ? 'SUPPLY SURPLUS' : 'BALANCED DRIVERS',
+                tone: sdRatio < 95 ? 'warning' : sdRatio > 110 ? 'success' : 'info',
+                finding: `Multi-factor driver decomposition for ${currentFishName} shows supply at ${sdRatio}% of daily Lucena demand under ${ds.lunar.tomorrow_phase}.`,
+                evidence: [
+                    `Lunar Cycle: ${ds.lunar.tomorrow_phase} (${ds.lunar.tomorrow_illumination_pct}% illumination — ${ds.lunar.fishing_window}).`,
+                    `Supply Origin: Top ground is ${ds.origin.top_origin} (+${ds.origin.avg_transport_markup_pct}% avg logistics markup).`,
+                    `PFDA-LFPC Trend (${baseYr}–${endYr}): ${rateSign}${annRate}%/yr (₱${ds.inflation.price_2022} → ₱${ds.inflation.price_2026}/kg).`
+                ],
+                recommendation: sdRatio < 95
+                    ? `Monitor distant regional deliveries from ${ds.origin.top_origin} closely to cushion short-term supply tightness.`
+                    : `Supply coverage is healthy against Lucena City's PSA demand target — keep wholesale pricing transparent across active stalls.`
+            };
         }
 
         if (activeTab === 'correlation') {
-            if (!correlationData || correlationData.length < 3) return "Gathering more data points to identify supply-price correlation.";
-            let strength = "Weak / Neutral";
-            if (correlationCoefficient <= -0.6) strength = "Strong Negative";
-            else if (correlationCoefficient <= -0.3) strength = "Moderate Negative";
-            else if (correlationCoefficient >= 0.6) strength = "Strong Positive";
-            else if (correlationCoefficient >= 0.3) strength = "Moderate Positive";
-            
-            return `Statistical Analysis detected a ${strength} Correlation (r = ${correlationCoefficient}) between landed port supply and retail price for ${currentFishName} across ${correlationData.length} market dates.`;
+            if (!correlationData || correlationData.length < 3) {
+                return {
+                    badge: 'LIMITED DATA',
+                    tone: 'neutral',
+                    finding: `Gathering additional market dates to quantify supply-price correlation for ${currentFishName}.`,
+                    evidence: [],
+                    recommendation: 'Log concurrent daily unloading volumes and wholesale prices.'
+                };
+            }
+            const r = Number(correlationCoefficient || 0);
+            let strength = 'Weak / Neutral';
+            let tone = 'info';
+            if (r <= -0.6) { strength = 'Strong Inverse'; tone = 'success'; }
+            else if (r <= -0.3) { strength = 'Moderate Inverse'; tone = 'info'; }
+            else if (r >= 0.6) { strength = 'Strong Positive'; tone = 'warning'; }
+            else if (r >= 0.3) { strength = 'Moderate Positive'; tone = 'warning'; }
+
+            const stats = correlationMeta?.stats;
+            const evidence = [
+                `Pearson correlation r = ${r.toFixed(2)} computed across ${correlationData.length.toLocaleString()} paired PFDA-LFPC market dates.`
+            ];
+            if (stats && stats.low_supply_avg_price && stats.high_supply_avg_price) {
+                const savings = Number(stats.price_savings || (stats.low_supply_avg_price - stats.high_supply_avg_price));
+                evidence.push(
+                    `Low-supply days average ₱${Number(stats.low_supply_avg_price).toFixed(2)}/kg vs. ₱${Number(stats.high_supply_avg_price).toFixed(2)}/kg on high-supply days (${savings >= 0 ? `₱${savings.toFixed(2)}/kg savings` : `₱${Math.abs(savings).toFixed(2)}/kg premium`}).`
+                );
+            }
+
+            const recommendation = r <= -0.3
+                ? `Classic inverse supply-price elasticity holds: expanding morning unloading volume directly eases ${currentFishName} wholesale prices for Lucena buyers.`
+                : `Price movements are less sensitive to daily landings alone — watch seasonal holiday demand, fuel costs, and aquaculture harvest cycles.`;
+
+            return {
+                badge: `${strength.toUpperCase()} (r = ${r.toFixed(2)})`,
+                tone,
+                finding: `${strength} relationship detected between daily port landings and PFDA-LFPC wholesale price for ${currentFishName}.`,
+                evidence,
+                recommendation
+            };
         }
 
         if (activeTab === 'seasonality') {
-            if (!seasonalityData || seasonalityData.length === 0) return "Not enough historical data to map seasonal trends.";
+            if (!seasonalityData || seasonalityData.length === 0) {
+                return {
+                    badge: 'LIMITED DATA',
+                    tone: 'neutral',
+                    finding: `Not enough multi-month history to map seasonal landing cycles for ${currentFishName}.`,
+                    evidence: [],
+                    recommendation: 'Continue recording monthly landings to build a full 12-month profile.'
+                };
+            }
             let peakMonth = seasonalityData[0];
+            let leanMonth = seasonalityData[0];
             for (let i = 1; i < seasonalityData.length; i++) {
-                if (seasonalityData[i].volume > peakMonth.volume) peakMonth = seasonalityData[i];
+                if (Number(seasonalityData[i].volume) > Number(peakMonth.volume)) peakMonth = seasonalityData[i];
+                if (Number(seasonalityData[i].volume) < Number(leanMonth.volume)) leanMonth = seasonalityData[i];
             }
-            let insight = `12-Month seasonality analysis identifies ${peakMonth.month} as the peak landing month for ${currentFishName}, recording ${Math.round(peakMonth.volume).toLocaleString()} kg in total port deliveries.`;
+
+            const evidence = [
+                `Peak landings occur in ${peakMonth.month} (${Math.round(Number(peakMonth.volume)).toLocaleString()} kg) vs. lowest landings in ${leanMonth.month} (${Math.round(Number(leanMonth.volume)).toLocaleString()} kg).`
+            ];
             if (seasonalityForecastData) {
-                insight += ` For ${seasonalityForecastData.month_name}, projected monthly volume is ${Number(seasonalityForecastData.predicted_volume).toLocaleString()} kg at an average retail price of ₱${Number(seasonalityForecastData.predicted_price).toFixed(2)}/kg (${seasonalityForecastData.abundance_status}).`;
+                evidence.push(
+                    `Selected target (${seasonalityForecastData.month_name}): projected ${Number(seasonalityForecastData.predicted_volume).toLocaleString()} kg at ₱${Number(seasonalityForecastData.predicted_price).toFixed(2)}/kg wholesale (${seasonalityForecastData.abundance_status}).`
+                );
             }
-            return insight;
+
+            const isLeanTarget = (seasonalityForecastData?.abundance_status || '').toLowerCase().includes('lean');
+            return {
+                badge: `PEAK: ${String(peakMonth.month).toUpperCase()}`,
+                tone: isLeanTarget ? 'warning' : 'success',
+                finding: `${peakMonth.month} is the highest-volume harvest month for ${currentFishName}, while ${leanMonth.month} records the tightest supply.`,
+                evidence,
+                recommendation: isLeanTarget
+                    ? `${seasonalityForecastData.month_name} falls in a leaner supply window — plan cold-storage buffers and alternate species sourcing ahead of tighter availability.`
+                    : `Plan bulk procurement and preservation during ${peakMonth.month} peak landings when wholesale prices typically soften.`
+            };
         }
 
         if (activeTab === 'historical_comparison') {
-            if (!historicalData || !historicalData.overall_stats) return "Gathering multi-year historical data points...";
+            if (!historicalData || !historicalData.overall_stats) {
+                return {
+                    badge: 'LOADING',
+                    tone: 'info',
+                    finding: `Compiling multi-year PFDA-LFPC wholesale history for ${currentFishName}...`,
+                    evidence: [],
+                    recommendation: ''
+                };
+            }
             const st = historicalData.overall_stats;
-            const sign = st.price_change_php >= 0 ? '+' : '';
-            return `Historical Price Timeline (${st.first_date_label} to ${st.latest_date_label}): ${currentFishName} moved from ₱${Number(st.first_price).toFixed(2)}/kg to ₱${Number(st.latest_price).toFixed(2)}/kg (${sign}₱${Number(st.price_change_php).toFixed(2)}/kg or ${sign}${Number(st.price_change_pct).toFixed(2)}%) across ${Number(st.total_market_days).toLocaleString()} recorded market days.`;
+            const changePhp = Number(st.price_change_php || 0);
+            const changePct = Number(st.price_change_pct || 0);
+            const sign = changePhp >= 0 ? '+' : '';
+            const tone = changePct > 5 ? 'warning' : changePct < -5 ? 'success' : 'info';
+
+            const evidence = [
+                `Span: ${st.first_date_label} (₱${Number(st.first_price).toFixed(2)}/kg) → ${st.latest_date_label} (₱${Number(st.latest_price).toFixed(2)}/kg) across ${Number(st.total_market_days).toLocaleString()} recorded days.`
+            ];
+            if (st.min_price != null && st.max_price != null) {
+                evidence.push(`Observed wholesale range: ₱${Number(st.min_price).toFixed(2)}/kg low to ₱${Number(st.max_price).toFixed(2)}/kg peak (Overall Avg: ₱${Number(st.avg_price || st.latest_price).toFixed(2)}/kg).`);
+            }
+
+            return {
+                badge: `${sign}${changePct.toFixed(1)}% PERIOD CHANGE`,
+                tone,
+                finding: `Over the selected PFDA-LFPC window, ${currentFishName} moved ${sign}₱${changePhp.toFixed(2)}/kg (${sign}${changePct.toFixed(1)}%).`,
+                evidence,
+                recommendation: changePct > 5
+                    ? `Long-term upward drift observed — benchmark stall quotes regularly against PFDA Bantay Presyo bulletins to prevent excessive retail markups.`
+                    : changePct < -5
+                    ? `Current wholesale level sits below the period start — favorable baseline for institutional buyers and public market consumers.`
+                    : `Long-term wholesale pricing has remained resilient within normal seasonal bands.`
+            };
         }
 
         if (activeTab === 'comparison') {
-            if (!compareData || !compareData.chart_data || compareData.chart_data.length === 0) return "Select two species to compare market behaviors.";
-            
+            if (!compareData || !compareData.chart_data || compareData.chart_data.length === 0) {
+                return {
+                    badge: 'SELECT SPECIES',
+                    tone: 'neutral',
+                    finding: 'Select two species above to compare wholesale price behavior and spread.',
+                    evidence: [],
+                    recommendation: 'Pair a staple marine fish (e.g., Galunggong) with an aquaculture option (e.g., Bangus or Tilapia) to spot substitution value.'
+                };
+            }
+
             const f1 = compareData.fish1_name;
             const f2 = compareData.fish2_name;
-            const lastPoint = compareData.chart_data[compareData.chart_data.length - 1];
-            
-            const price1 = lastPoint[f1];
-            const price2 = lastPoint[f2];
-            
-            if (price1 === null || price2 === null) return `Not enough recent data to compare ${f1} and ${f2}.`;
-            
-            if (price1 > price2) {
-                const diff = price1 - price2;
-                return `Species Comparison Analysis: ${f1} (₱${price1.toFixed(2)}/kg) is currently trading ₱${diff.toFixed(2)}/kg higher than ${f2} (₱${price2.toFixed(2)}/kg).`;
-            } else if (price2 > price1) {
-                const diff = price2 - price1;
-                return `Species Comparison Analysis: ${f2} (₱${price2.toFixed(2)}/kg) is currently trading ₱${diff.toFixed(2)}/kg higher than ${f1} (₱${price1.toFixed(2)}/kg).`;
+            const rows = compareData.chart_data;
+            const lastPoint = rows[rows.length - 1];
+            const price1 = lastPoint?.[f1];
+            const price2 = lastPoint?.[f2];
+
+            if (price1 == null || price2 == null) {
+                return {
+                    badge: 'INCOMPLETE OVERLAP',
+                    tone: 'neutral',
+                    finding: `Not enough overlapping recent market dates to compare ${f1} and ${f2}.`,
+                    evidence: [],
+                    recommendation: 'Expand the comparison window to 60 or 90 days.'
+                };
             }
-            return `Species Comparison Analysis: ${f1} and ${f2} are currently trading at the same retail price (₱${price1.toFixed(2)}/kg).`;
+
+            const p1Vals = rows.map(r => r[f1]).filter(v => v != null && !Number.isNaN(Number(v))).map(Number);
+            const p2Vals = rows.map(r => r[f2]).filter(v => v != null && !Number.isNaN(Number(v))).map(Number);
+            const avg1 = p1Vals.length ? p1Vals.reduce((a, b) => a + b, 0) / p1Vals.length : Number(price1);
+            const avg2 = p2Vals.length ? p2Vals.reduce((a, b) => a + b, 0) / p2Vals.length : Number(price2);
+            const avgSpread = Math.abs(avg1 - avg2);
+            const currSpread = Math.abs(Number(price1) - Number(price2));
+            const cheaper = Number(price1) <= Number(price2) ? f1 : f2;
+            const pricier = Number(price1) <= Number(price2) ? f2 : f1;
+
+            return {
+                badge: currSpread < 1 ? 'PRICE PARITY' : `₱${currSpread.toFixed(0)}/KG SPREAD`,
+                tone: 'info',
+                finding: currSpread < 1
+                    ? `${f1} and ${f2} are currently trading at parity (₱${Number(price1).toFixed(2)}/kg wholesale).`
+                    : `${pricier} is trading ₱${currSpread.toFixed(2)}/kg higher than ${cheaper} on the latest PFDA-LFPC benchmark.`,
+                evidence: [
+                    `Latest wholesale: ${f1} at ₱${Number(price1).toFixed(2)}/kg vs. ${f2} at ₱${Number(price2).toFixed(2)}/kg.`,
+                    `${compareDays}-day average: ${f1} ₱${avg1.toFixed(2)}/kg vs. ${f2} ₱${avg2.toFixed(2)}/kg (Avg spread: ₱${avgSpread.toFixed(2)}/kg).`
+                ],
+                recommendation: currSpread >= 25
+                    ? `${cheaper} offers a ₱${currSpread.toFixed(2)}/kg budget alternative — highlight it on public consumer price boards when ${pricier} prices tighten.`
+                    : `Narrow price gap between both species gives buyers flexible substitution options at similar cost.`
+            };
         }
 
         if (activeTab === 'suppliers') {
-            if (!supplierData || supplierData.length === 0) return "Aggregating supplier performance metrics.";
-            const topSupplier = supplierData[0]; 
-            return `Origin Volume Matrix ranks ${topSupplier.location} as the highest-yielding fishing ground, contributing ${Number(topSupplier.volume).toLocaleString()} kg to Lucena Fish Port Complex.`;
+            if (!supplierData || supplierData.length === 0) {
+                return {
+                    badge: 'AGGREGATING',
+                    tone: 'info',
+                    finding: 'Aggregating regional fishing ground volume performance...',
+                    evidence: [],
+                    recommendation: ''
+                };
+            }
+            const topSupplier = supplierData[0];
+            const totalVol = supplierData.reduce((acc, s) => acc + (Number(s.volume) || 0), 0) || 1;
+            const sharePct = ((Number(topSupplier.volume) / totalVol) * 100).toFixed(1);
+            return {
+                badge: `TOP: ${String(topSupplier.location).toUpperCase()}`,
+                tone: 'success',
+                finding: `${topSupplier.location} leads all fishing grounds, supplying ${Number(topSupplier.volume).toLocaleString()} kg (${sharePct}% of port volume).`,
+                evidence: [
+                    `${supplierData.length} active supply origins contributed ${(totalVol / 1000).toFixed(2)} M.T. combined.`
+                ],
+                recommendation: `Prioritize berth coordination and cold-chain icing capacity for incoming vessels from ${topSupplier.location}.`
+            };
         }
 
         if (activeTab === 'top_species') {
-            return `Displaying Top 10 Landed Fish Species by Volume (kg and Metric Tons) for Q${selectedQuarter} ${selectedYear}.`;
+            const periodLabel = selectedQuarter === 'all' ? `Full Year ${selectedYear}` : `Q${selectedQuarter} ${selectedYear}`;
+            const s = topSpeciesMeta?.summary;
+            if (!topSpeciesData || topSpeciesData.length === 0 || !s) {
+                return {
+                    badge: 'NO RECORDS',
+                    tone: 'neutral',
+                    finding: `No landed volume records found for ${periodLabel}.`,
+                    evidence: ['PFDA-LFPC verified records span September 2023 through December 2026.'],
+                    recommendation: 'Select a year between 2023 and 2026 to inspect Top 10 landed species.'
+                };
+            }
+            const leadShare = Number(s.lead_species_share_pct || 0);
+            const saltShare = Number(s.saltwater_share_pct || 0);
+            const freshShare = Number(s.freshwater_share_pct || 0);
+
+            return {
+                badge: `#1: ${String(s.lead_species_name).split('(')[0].trim().toUpperCase()}`,
+                tone: 'success',
+                finding: `${s.lead_species_name} led PFDA-LFPC landings in ${periodLabel}, capturing ${leadShare.toFixed(1)}% of total port volume.`,
+                evidence: [
+                    `Total port landings: ${Number(s.total_port_mt).toLocaleString(undefined, { maximumFractionDigits: 2 })} M.T. (Top 10 species account for ${s.top10_share_pct}%).`,
+                    `Catch composition: ${saltShare}% marine saltwater vs. ${freshShare}% freshwater/aquaculture supply.`
+                ],
+                recommendation: saltShare >= 75
+                    ? `Port throughput is heavily marine-driven (${saltShare}%) — maintain steady Sariaya/Dolores aquaculture deliveries as a buffer during Amihan/Habagat storms.`
+                    : `Healthy marine-to-aquaculture mix (${saltShare}% / ${freshShare}%) helps stabilize daily Lucena City food security.`
+            };
         }
 
         if (activeTab === 'vessel_arrivals') {
-            return `Displaying Quarterly Port Supply Landings and Total Metric Tons (M.T.) unloaded at Lucena Fish Port Complex for ${selectedYear}.`;
+            const s = vesselMeta?.summary;
+            if (!vesselData || vesselData.length === 0 || !s) {
+                return {
+                    badge: 'NO RECORDS',
+                    tone: 'neutral',
+                    finding: `No quarterly port landing records found for ${selectedYear}.`,
+                    evidence: ['PFDA-LFPC verified records span September 2023 through December 2026.'],
+                    recommendation: 'Select 2023, 2024, 2025, or 2026 to view quarterly tonnage.'
+                };
+            }
+            const dailyMt = Number(s.avg_daily_mt || 0);
+            const psaDailyMt = 28.16; // 28,160 kg/day PSA Lucena target
+            const coveragePct = ((dailyMt / psaDailyMt) * 100).toFixed(0);
+
+            return {
+                badge: `PEAK: ${String(s.peak_quarter_label).toUpperCase()}`,
+                tone: dailyMt >= psaDailyMt ? 'success' : 'warning',
+                finding: `Lucena Fish Port unloaded ${Number(s.total_year_mt).toLocaleString(undefined, { maximumFractionDigits: 2 })} M.T. across ${Number(s.total_year_arrivals).toLocaleString()} batches in ${selectedYear}, peaking in ${s.peak_quarter_label}.`,
+                evidence: [
+                    `Daily unloading average: ${dailyMt.toFixed(2)} M.T./day (~${coveragePct}% of Lucena City's 28.16 M.T./day PSA benchmark).`
+                ],
+                recommendation: dailyMt >= psaDailyMt
+                    ? `Port landing capacity consistently exceeds Lucena City's daily benchmark — sustain morning wharf scheduling and inter-provincial distribution.`
+                    : `Average daily landings trailed the 28.16 M.T./day city target — review off-peak quarters for supplementary overland reefer supply.`
+            };
         }
 
-        return "Select a species and analytics view to inspect port trends.";
+        return {
+            badge: 'READY',
+            tone: 'info',
+            finding: 'Select a species and analytics view to inspect verified PFDA-LFPC port trends.',
+            evidence: [],
+            recommendation: ''
+        };
+    };
+
+    const getDynamicInsight = () => {
+        const s = getStructuredInsight();
+        return [s.finding, ...s.evidence, s.recommendation ? `Recommendation: ${s.recommendation}` : '']
+            .filter(Boolean)
+            .join(' ');
     };
 
     if (initialLoading) return <LoadingSpinner size="60px" />;
@@ -872,11 +1129,8 @@ const Analytics = () => {
                 </p>
             </div>
 
-            <div style={{ 
-                display: 'flex', 
-                flexWrap: 'wrap',
-                gap: '8px', 
-                marginBottom: '25px'
+            <div className="mobile-scroll-tabs" style={{ 
+                marginBottom: isMobile ? '16px' : '25px'
             }}>
                 {[
                     { id: 'forecast', label: 'AI Price & Supply Forecast' },
@@ -979,9 +1233,9 @@ const Analytics = () => {
                                         <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>Near-Port: {priceDriversData.drivers_summary.origin.near_port_share_pct}% | Distant: {priceDriversData.drivers_summary.origin.distant_regional_share_pct}%</div>
                                     </div>
                                     <div style={{ fontSize: '0.78rem' }}>
-                                        <div style={{ fontWeight: '800', color: '#7c3aed' }}>4. Inflation Rate (2022–2026)</div>
-                                        <div>Annual Rate: <strong>+{priceDriversData.drivers_summary.inflation.annualized_rate_pct}% / yr</strong> (+{priceDriversData.drivers_summary.inflation.cumulative_5yr_pct}% over 5 yrs)</div>
-                                        <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>2022 Avg: ₱{priceDriversData.drivers_summary.inflation.price_2022}/kg → 2026 Avg: ₱{priceDriversData.drivers_summary.inflation.price_2026}/kg</div>
+                                        <div style={{ fontWeight: '800', color: '#7c3aed' }}>4. Price Progression ({priceDriversData.drivers_summary.inflation.base_year || '2023'}–{priceDriversData.drivers_summary.inflation.end_year || '2026'})</div>
+                                        <div>Annual Rate: <strong>{Number(priceDriversData.drivers_summary.inflation.annualized_rate_pct) >= 0 ? '+' : ''}{priceDriversData.drivers_summary.inflation.annualized_rate_pct}% / yr</strong> ({Number(priceDriversData.drivers_summary.inflation.cumulative_5yr_pct) >= 0 ? '+' : ''}{priceDriversData.drivers_summary.inflation.cumulative_5yr_pct}% cumulative)</div>
+                                        <div style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>{priceDriversData.drivers_summary.inflation.base_year || '2023'} Avg: ₱{priceDriversData.drivers_summary.inflation.price_2022}/kg → {priceDriversData.drivers_summary.inflation.end_year || '2026'} Avg: ₱{priceDriversData.drivers_summary.inflation.price_2026}/kg</div>
                                     </div>
                                 </div>
                             )}
@@ -1195,7 +1449,7 @@ const Analytics = () => {
                                     onChange={(e) => setSelectedYear(e.target.value)}
                                     style={{ width: '100%', padding: '9px', borderRadius: '6px', border: '1px solid var(--border-industrial)' }}
                                 >
-                                    {[2020, 2021, 2022, 2023, 2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+                                    {[2023, 2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
                                 </select>
                             </div>
                             {activeTab === 'top_species' && (
@@ -1304,7 +1558,7 @@ const Analytics = () => {
                                     </label>
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
                                         {[
-                                            { k: 'all', label: 'Full History (2020–Now)' },
+                                            { k: 'all', label: 'Full History (2023–2026)' },
                                             { k: '3y', label: 'Last 3 Years' },
                                             { k: '1y', label: 'Last 1 Year' },
                                             { k: '180d', label: 'Last 6 Months' },
@@ -1498,9 +1752,67 @@ const Analytics = () => {
                         </div>
                     )}
 
-                    <div style={{ padding: '14px', background: 'rgba(52, 152, 219, 0.06)', borderRadius: 'var(--radius-sm)', fontSize: '0.8rem', color: 'var(--text-main)', border: '1px solid var(--border-light)', lineHeight: '1.5' }}>
-                        <strong style={{ color: 'var(--primary-navy)' }}>Analytical Summary:</strong> {getDynamicInsight()}
-                    </div>
+                    {(() => {
+                        const insight = getStructuredInsight();
+                        const toneStyles = {
+                            success: { bg: '#ecfdf5', border: '#a7f3d0', badgeBg: '#047857', badgeText: '#ffffff', actionBg: '#d1fae5', actionText: '#065f46' },
+                            warning: { bg: '#fffbeb', border: '#fde68a', badgeBg: '#b45309', badgeText: '#ffffff', actionBg: '#fef3c7', actionText: '#92400e' },
+                            danger:  { bg: '#fef2f2', border: '#fecaca', badgeBg: '#b91c1c', badgeText: '#ffffff', actionBg: '#fee2e2', actionText: '#991b1b' },
+                            neutral: { bg: '#f8fafc', border: '#cbd5e1', badgeBg: '#475569', badgeText: '#ffffff', actionBg: '#e2e8f0', actionText: '#334155' },
+                            info:    { bg: '#f0f9ff', border: '#bae6fd', badgeBg: '#0369a1', badgeText: '#ffffff', actionBg: '#e0f2fe', actionText: '#0c4a6e' }
+                        };
+                        const palette = toneStyles[insight.tone] || toneStyles.info;
+                        return (
+                            <div style={{
+                                padding: '14px',
+                                background: palette.bg,
+                                borderRadius: 'var(--radius-sm)',
+                                border: `1px solid ${palette.border}`,
+                                fontSize: '0.79rem',
+                                color: 'var(--text-main)',
+                                lineHeight: '1.5'
+                            }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                                    <span style={{ fontWeight: '800', fontSize: '0.74rem', letterSpacing: '0.4px', textTransform: 'uppercase', color: 'var(--primary-navy)' }}>
+                                        Analytical Summary
+                                    </span>
+                                    <span style={{
+                                        padding: '2px 8px',
+                                        borderRadius: '999px',
+                                        background: palette.badgeBg,
+                                        color: palette.badgeText,
+                                        fontSize: '0.67rem',
+                                        fontWeight: '800',
+                                        letterSpacing: '0.35px'
+                                    }}>
+                                        {insight.badge}
+                                    </span>
+                                </div>
+                                <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: insight.evidence.length > 0 || insight.recommendation ? '8px' : 0 }}>
+                                    {insight.finding}
+                                </div>
+                                {insight.evidence.length > 0 && (
+                                    <ul style={{ margin: '0 0 8px 0', paddingLeft: '16px', color: '#334155', fontSize: '0.76rem' }}>
+                                        {insight.evidence.map((line, idx) => (
+                                            <li key={idx} style={{ marginBottom: '4px' }}>{line}</li>
+                                        ))}
+                                    </ul>
+                                )}
+                                {insight.recommendation && (
+                                    <div style={{
+                                        padding: '8px 10px',
+                                        borderRadius: '6px',
+                                        background: palette.actionBg,
+                                        color: palette.actionText,
+                                        fontSize: '0.75rem',
+                                        lineHeight: '1.45'
+                                    }}>
+                                        <strong>Recommended Action:</strong> {insight.recommendation}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })()}
                 </Card>
                 )}
 
@@ -1588,20 +1900,20 @@ const Analytics = () => {
                             <div style={{ width: '90%', height: '80%', borderRadius: '8px', background: 'var(--border-industrial)', opacity: 0.3 }}></div>
                         </div>
                     ) : (
-                        <div id="export-container" style={{ width: '100%', background: 'var(--bg-card)', padding: '15px', borderRadius: '8px' }}>
+                        <div id="export-container" style={{ width: '100%', background: 'var(--bg-card)', padding: isMobile ? '6px' : '15px', borderRadius: '8px' }}>
                             {activeTab === 'seasonality' && seasonalityProfile?.monthly_calendar && (
-                                <div style={{ marginBottom: '14px', padding: '12px 14px', background: '#ffffff', borderRadius: '6px', border: '1px solid var(--border-industrial)' }}>
+                                <div style={{ marginBottom: '14px', padding: isMobile ? '10px' : '12px 14px', background: '#ffffff', borderRadius: '6px', border: '1px solid var(--border-industrial)' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
                                         <span style={{ fontSize: '0.78rem', fontWeight: '800', color: 'var(--primary-navy)', textTransform: 'uppercase' }}>
                                             12-Month Species Biological Availability Calendar ({seasonalityProfile.group_name})
                                         </span>
-                                        <div style={{ display: 'flex', gap: '12px', fontSize: '0.74rem', fontWeight: '700' }}>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 12px', fontSize: '0.72rem', fontWeight: '700' }}>
                                             <span style={{ color: '#15803d' }}>[Peak Season: High Supply / Lower Price]</span>
                                             <span style={{ color: '#0369a1' }}>[Moderate / Normal]</span>
                                             <span style={{ color: '#b45309' }}>[Lean / Off-Season: Low Supply / Higher Price]</span>
                                         </div>
                                     </div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12, 1fr)', gap: '6px' }}>
+                                    <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(4, 1fr)' : 'repeat(12, 1fr)', gap: '6px' }}>
                                         {seasonalityProfile.monthly_calendar.map((m) => {
                                             const isPeak = m.status === 'Peak';
                                             const isLean = m.status === 'Lean';
@@ -1881,10 +2193,10 @@ const Analytics = () => {
 
                                         <div style={{ padding: '14px', background: '#faf5ff', borderRadius: '8px', border: '1px solid #e9d5ff' }}>
                                             <div style={{ fontSize: '0.73rem', fontWeight: '800', color: '#6d28d9', textTransform: 'uppercase', marginBottom: '4px' }}>
-                                                4. Inflation Rate (2022–2026)
+                                                4. Price Progression ({priceDriversData.drivers_summary.inflation.base_year || '2023'}–{priceDriversData.drivers_summary.inflation.end_year || '2026'})
                                             </div>
                                             <div style={{ fontSize: '1.05rem', fontWeight: '800', color: '#0f172a', marginBottom: '4px' }}>
-                                                +{priceDriversData.drivers_summary.inflation.annualized_rate_pct}% / yr (+{priceDriversData.drivers_summary.inflation.cumulative_5yr_pct}% 5-Yr)
+                                                {Number(priceDriversData.drivers_summary.inflation.annualized_rate_pct) >= 0 ? '+' : ''}{priceDriversData.drivers_summary.inflation.annualized_rate_pct}% / yr ({Number(priceDriversData.drivers_summary.inflation.cumulative_5yr_pct) >= 0 ? '+' : ''}{priceDriversData.drivers_summary.inflation.cumulative_5yr_pct}% Cumulative)
                                             </div>
                                             <div style={{ fontSize: '0.74rem', color: '#334155', lineHeight: '1.4' }}>
                                                 {priceDriversData.drivers_summary.inflation.explanation}
@@ -1920,10 +2232,10 @@ const Analytics = () => {
                                     <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '18px', marginBottom: '24px' }}>
                                         <div style={{ padding: '14px', background: '#ffffff', borderRadius: '8px', border: '1px solid var(--border-industrial)' }}>
                                             <h3 style={{ margin: '0 0 6px 0', fontSize: '0.92rem', color: 'var(--primary-navy)' }}>
-                                                5-Year Historical Price & Inflation Progression (2022–2026)
+                                                PFDA-LFPC Multi-Year Wholesale Price Progression ({priceDriversData.drivers_summary.inflation.base_year || '2023'}–{priceDriversData.drivers_summary.inflation.end_year || '2026'})
                                             </h3>
                                             <p style={{ margin: '0 0 10px 0', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                                                2022 Avg: ₱{priceDriversData.drivers_summary.inflation.price_2022}/kg → 2026 Avg: ₱{priceDriversData.drivers_summary.inflation.price_2026}/kg (+{priceDriversData.drivers_summary.inflation.annualized_rate_pct}% Annualized Inflation)
+                                                {priceDriversData.drivers_summary.inflation.base_year || '2023'} Avg: ₱{priceDriversData.drivers_summary.inflation.price_2022}/kg → {priceDriversData.drivers_summary.inflation.end_year || '2026'} Avg: ₱{priceDriversData.drivers_summary.inflation.price_2026}/kg ({Number(priceDriversData.drivers_summary.inflation.annualized_rate_pct) >= 0 ? '+' : ''}{priceDriversData.drivers_summary.inflation.annualized_rate_pct}% Annualized)
                                             </p>
                                             <div style={{ height: '240px', width: '100%' }}>
                                                 <ResponsiveContainer>
@@ -2787,7 +3099,7 @@ const Analytics = () => {
                             <div><strong>1. Lunar Cycle (Buwan):</strong> {weatherImpact.lunar_phase} — {weatherImpact.lunar_window}</div>
                             <div><strong>2. Supply &amp; Demand Balance:</strong> {weatherImpact.supply_demand_summary} (Lucena City PSA Pop: 278,924)</div>
                             <div><strong>3. Supply Origin &amp; Distance:</strong> {weatherImpact.origin_summary}</div>
-                            <div><strong>4. 5-Year Inflation Trend (2022–2026):</strong> {weatherImpact.inflation_summary}</div>
+                            <div><strong>4. Multi-Year Price Trend (PFDA-LFPC 2023–2026):</strong> {weatherImpact.inflation_summary}</div>
                             <div><strong>5. Coastal Weather &amp; Season:</strong> {weatherImpact.temp}°C, Wind {weatherImpact.wind_speed} m/s, Rain {weatherImpact.rain_chance}% ({seasonalityProfile.current_month_status})</div>
                         </div>
 
@@ -2853,7 +3165,7 @@ const Analytics = () => {
                                     </tr>
                                     <tr>
                                         <td style={{ border: '1px solid #cbd5e1', padding: '8px', fontWeight: '700' }}>4. Inflation Rate</td>
-                                        <td style={{ border: '1px solid #cbd5e1', padding: '8px' }}>Annual Fuel, Ice &amp; Food CPI Increase (2022–2026)</td>
+                                        <td style={{ border: '1px solid #cbd5e1', padding: '8px' }}>Annual Fuel, Ice &amp; Food CPI Shift (PFDA-LFPC 2023–2026)</td>
                                         <td style={{ border: '1px solid #cbd5e1', padding: '8px' }}>Higher operating cost for boat operators &amp; stalls</td>
                                         <td style={{ border: '1px solid #cbd5e1', padding: '8px' }}>Gradual baseline rise (~+3.6% to +3.9% per year)</td>
                                     </tr>

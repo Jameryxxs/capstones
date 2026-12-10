@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-globals */
 
-const CACHE_NAME = 'fishledger-v2';
+const CACHE_NAME = 'fishledger-v21';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -25,8 +25,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never serve stale cached responses for live API or WebSocket endpoints
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws/')) {
+  // Never intercept cross-origin requests (map tiles, fonts, external APIs) or live backend endpoints
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws/')) {
     return;
   }
 

@@ -51,7 +51,7 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
     const allLinks = [
         { path: '/dashboard', label: 'Dashboard', icon: <Icons.Dashboard />, roles: ['admin', 'retailer', 'staff', 'guest', 'supplier'] },
         { path: '/market-map', label: 'Stall Map', icon: <Icons.Map />, roles: ['admin', 'retailer', 'staff', 'guest', 'supplier'] },
-        { path: '/my-stall', label: role === 'supplier' ? 'My Vessel' : 'My Stall', icon: <Icons.Retailers />, roles: ['retailer', 'supplier'] },
+        { path: '/my-stall', label: role === 'supplier' ? 'My Vessel' : (role === 'staff' || role === 'admin') ? 'Manage Stalls' : 'My Stall', icon: <Icons.Retailers />, roles: ['retailer', 'supplier', 'staff', 'admin'] },
         { path: '/monitoring', label: 'Live Monitoring', icon: <Icons.Monitoring />, roles: ['admin', 'staff', 'guest', 'retailer', 'supplier'] },
         { path: '/data-entry', label: 'Data Entry', icon: <Icons.DataEntry />, roles: ['admin', 'staff'] },
         { path: '/bulletin-management', label: 'Bulletins', icon: <Icons.Bulletin />, roles: ['admin', 'staff'] },
@@ -61,7 +61,7 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
         { path: '/reports', label: 'Reports', icon: <Icons.Reports />, roles: ['admin', 'retailer', 'staff', 'supplier'] },
         { path: '/analytics', label: 'Analytics', icon: <Icons.Analytics />, roles: ['admin', 'staff'] },
         { path: '/applications', label: 'Applications', icon: <Icons.Applications />, roles: ['admin'] },
-        { path: '/staff-management', label: 'Staff Management', icon: <Icons.Staff />, roles: ['admin'] },
+        { path: '/staff-management', label: 'User Accounts', icon: <Icons.Staff />, roles: ['admin'] },
         { path: '/settings', label: 'Settings', icon: <Icons.Settings />, roles: ['admin', 'retailer', 'staff', 'supplier'] },
     ];
 
@@ -70,10 +70,11 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
     const handleLogout = () => {
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
-        localStorage.removeItem('username'); // Clear username as well
-        navigate('/login');
+        localStorage.removeItem('username');
+        localStorage.removeItem('user_role');
         if (onClose) onClose();
-        window.location.reload(); // Refresh to clear state and re-route
+        navigate('/login');
+        window.location.reload();
     };
 
     const isLoggedIn = !!localStorage.getItem('access_token');
@@ -90,39 +91,81 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        background: 'rgba(0,0,0,0.5)',
-                        zIndex: 850
+                        background: 'rgba(15, 23, 42, 0.55)',
+                        backdropFilter: 'blur(2px)',
+                        zIndex: 1040
                     }}
                 />
             )}
 
             <aside style={{ 
-                width: (!isMobile && !isOpen) ? '70px' : '240px', 
+                width: (!isMobile && !isOpen) ? '70px' : (isMobile ? '265px' : '240px'), 
+                maxWidth: isMobile ? '82vw' : 'none',
                 background: 'var(--bg-sidebar)', 
                 color: 'var(--text-main)', 
-                height: '100vh', 
+                height: isMobile ? '100dvh' : '100vh', 
                 boxSizing: 'border-box',
                 position: 'fixed', 
                 top: 0, 
-                left: (isMobile && !isOpen) ? '-240px' : 0,
-                padding: '70px 0 16px',
+                bottom: 0,
+                left: (isMobile && !isOpen) ? '-280px' : 0,
+                padding: isMobile ? '0' : '70px 0 16px',
                 display: 'flex',
                 flexDirection: 'column',
-                zIndex: 900,
+                zIndex: isMobile ? 1050 : 900,
                 borderRight: '1px solid var(--border-industrial)',
-                boxShadow: 'var(--shadow-command)',
-                transition: 'left 0.3s ease, width 0.3s ease'
+                boxShadow: isMobile ? '8px 0 28px rgba(15, 23, 42, 0.2)' : 'var(--shadow-command)',
+                transition: 'left 0.25s ease, width 0.25s ease'
             }}>
-                <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+                {isMobile && (
+                    <div style={{
+                        height: '60px',
+                        padding: '0 16px',
+                        borderBottom: '1px solid var(--border-industrial)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexShrink: 0,
+                        background: 'var(--bg-sidebar)'
+                    }}>
+                        <span style={{ fontWeight: '800', fontSize: '1.05rem', letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--text-main)' }}>
+                            Fish<span style={{ color: 'var(--accent-cyan)' }}>Ledger</span>
+                        </span>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Close Navigation Menu"
+                            style={{
+                                width: '34px',
+                                height: '34px',
+                                borderRadius: '8px',
+                                border: '1px solid var(--border-industrial)',
+                                background: 'var(--secondary-blue)',
+                                color: 'var(--primary-navy)',
+                                fontWeight: '800',
+                                fontSize: '0.95rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                            }}
+                        >
+                            ✕
+                        </button>
+                    </div>
+                )}
+
+                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', WebkitOverflowScrolling: 'touch', paddingTop: isMobile ? '8px' : '0' }}>
                     {filteredLinks.map(link => (
                         <NavLink 
                             key={link.path} 
                             to={link.path} 
+                            onClick={() => isMobile && onClose && onClose()}
                             style={({ isActive }) => ({
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: (!isMobile && !isOpen) ? 'center' : 'flex-start',
-                                padding: (!isMobile && !isOpen) ? '12px 0' : '11px 22px',
+                                padding: (!isMobile && !isOpen) ? '12px 0' : (isMobile ? '12px 18px' : '11px 22px'),
                                 color: isActive ? 'var(--accent-cyan)' : 'var(--text-muted)',
                                 textDecoration: 'none',
                                 borderRight: isActive ? '3px solid var(--accent-cyan)' : '3px solid transparent',
@@ -151,30 +194,38 @@ const Sidebar = ({ isOpen, onClose, isMobile }) => {
                 </div>
                 
                 {isLoggedIn && (
-                    <button 
-                        onClick={handleLogout}
-                        style={{
-                            margin: '20px',
-                            padding: '12px',
-                            background: 'transparent',
-                            color: 'var(--danger-red)',
-                            border: '1px solid var(--danger-red)',
-                            borderRadius: 'var(--radius-sm)',
-                            cursor: 'pointer',
-                            fontWeight: '800',
-                            fontSize: '0.75rem',
-                            textTransform: 'uppercase',
-                            letterSpacing: '1px',
-                            transition: 'var(--transition-fast)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '8px'
-                        }}
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                        {(!isMobile && !isOpen) ? null : 'Logout'}
-                    </button>
+                    <div style={{
+                        flexShrink: 0,
+                        padding: isMobile ? '12px 16px calc(16px + env(safe-area-inset-bottom))' : '12px 16px',
+                        borderTop: '1px solid var(--border-industrial)',
+                        background: 'var(--bg-sidebar)'
+                    }}>
+                        <button 
+                            type="button"
+                            onClick={handleLogout}
+                            style={{
+                                width: '100%',
+                                padding: '11px 12px',
+                                background: isMobile ? '#fef2f2' : 'transparent',
+                                color: 'var(--danger-red)',
+                                border: '1.5px solid var(--danger-red)',
+                                borderRadius: 'var(--radius-sm)',
+                                cursor: 'pointer',
+                                fontWeight: '800',
+                                fontSize: '0.78rem',
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.8px',
+                                transition: 'var(--transition-fast)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '8px'
+                            }}
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                            {(!isMobile && !isOpen) ? null : 'Logout'}
+                        </button>
+                    </div>
                 )}
             </aside>
         </>

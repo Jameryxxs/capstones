@@ -11,7 +11,8 @@ from .views import (
     RegisterView, get_dashboard_stats, MyTokenObtainPairView, get_weather,
     get_correlation_data, get_seasonality_data, get_seasonality_forecast, get_supplier_performance, get_comparative_prices,
     get_map_data, get_retailer_map_data, get_public_market_view, get_historical_comparison,
-    generate_ai_report, get_public_dashboard_data, AccountApplicationViewSet,
+    generate_ai_report, get_public_dashboard_data, AccountApplicationViewSet, AppointmentSlotViewSet,
+    application_instructions_view,
     get_top_species, get_vessel_arrivals, get_price_drivers_analysis
 )
 
@@ -29,6 +30,7 @@ router.register('predictions', PredictionViewSet)
 router.register('notifications', NotificationViewSet)
 router.register('bulletins', BulletinViewSet)
 router.register('applications', AccountApplicationViewSet, basename='accountapplication')
+router.register('appointment-slots', AppointmentSlotViewSet, basename='appointmentslot')
 
 urlpatterns = [
     path('', include(router.urls)),
@@ -53,4 +55,5 @@ urlpatterns = [
     path('analytics/top-species/', get_top_species, name='top-species'),
     path('analytics/vessel-arrivals/', get_vessel_arrivals, name='vessel-arrivals'),
     path('price-drivers/<int:fish_id>/', get_price_drivers_analysis, name='price-drivers'),
+    path('application-instructions/', application_instructions_view, name='application-instructions'),
 ]

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import api from '../api';
+import api, { getUserRole, getRoleHomePath } from '../api';
 import Card from '../components/Card';
 
 const Login = () => {
@@ -22,7 +22,8 @@ const Login = () => {
             const res = await api.post('auth/login/', { username, password });
             localStorage.setItem('access_token', res.data.access);
             localStorage.setItem('refresh_token', res.data.refresh);
-            navigate('/dashboard');
+            const targetPath = getRoleHomePath(getUserRole());
+            navigate(targetPath);
             window.location.reload(); 
         } catch (err) {
             setError('Invalid credentials. Please check your username and password.');

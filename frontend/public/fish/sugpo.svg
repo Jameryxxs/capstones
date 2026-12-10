@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f0fdfa"/>
+            <stop offset="100%" stop-color="#f1f5f9"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0f766e" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Penaeus monodon</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="50%" stop-color="#334155"/>
+                <stop offset="100%" stop-color="#64748b"/>
+            </linearGradient>
+        </defs>
+        <!-- Very long tiger prawn antennae -->
+        <path d="M 140,104 Q 268,36 532,58" fill="none" stroke="#334155" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M 132,118 Q 255,60 502,80" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+        <!-- Serrated Rostrum & Large Carapace -->
+        <polygon points="74,114 144,96 150,112" fill="#0f172a"/>
+        <path d="M 138,90 L 252,82 L 256,152 L 144,146 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.6"/>
+        <!-- Thick Jumbo Segmented Abdomen with Bold Tiger Stripes! -->
+        <path d="M 256,82 C 346,78 424,98 468,148 L 430,178 C 392,142 330,140 256,152 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.6"/>
+        <!-- Iconic black & cream-gold tiger bands -->
+        <path d="M 278,84 L 272,148" stroke="#fef08a" stroke-width="7"/>
+        <path d="M 318,86 L 308,146" stroke="#fef08a" stroke-width="7"/>
+        <path d="M 358,94 L 344,148" stroke="#fef08a" stroke-width="7"/>
+        <path d="M 396,108 L 378,154" stroke="#fef08a" stroke-width="6.5"/>
+        <path d="M 428,124 L 406,164" stroke="#fef08a" stroke-width="6"/>
+        <!-- Blue-red fringed tail fan -->
+        <polygon points="468,148 528,176 486,208 430,178" fill="#0f766e" stroke="#0f172a" stroke-width="2.2"/>
+        <!-- Walking legs -->
+        <path d="M 176,148 L 154,188 M 202,150 L 184,190 M 228,152 L 214,190 M 278,152 L 274,180 M 312,150 L 308,178 M 346,150 L 344,178" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="134" cy="108" r="8" fill="#0f172a" stroke="#fef08a" stroke-width="1.8"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Jumbo dark slate-grey carapace</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Bold black & cream tiger bands</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Much larger than regular Hipon</text>
+    </g>
+</svg>

@@ -1,9 +1,11 @@
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from .crypto_utils import encrypt_secret
 from .models import (
     User, Fish, Retailer, FishPrice, FishingLocation, 
     SupplySource, Inventory, FishDelivery, Report, 
-    Prediction, Notification, Bulletin, AccountApplication
+    Prediction, Notification, Bulletin, AccountApplication, AppointmentSlot,
+    ApplicationInstructions
 )
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -20,13 +22,17 @@ class UserSerializer(serializers.ModelSerializer):
     business_name = serializers.CharField(write_only=True, required=False)
     address = serializers.CharField(write_only=True, required=False)
     retailer_details = serializers.SerializerMethodField()
+    has_stored_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ('id', 'username', 'email', 'password', 'role', 'is_active', 'phone_number', 'first_name', 'last_name', 'created_at', 'retailer_details', 'stall_number', 'business_name', 'address')
+        fields = ('id', 'username', 'email', 'password', 'role', 'is_active', 'phone_number', 'first_name', 'last_name', 'created_at', 'retailer_details', 'has_stored_password', 'stall_number', 'business_name', 'address')
         extra_kwargs = {
             'password': {'required': False}
         }
+
+    def get_has_stored_password(self, obj):
+        return bool(obj.encrypted_password)
 
     def get_retailer_details(self, obj):
         try:
@@ -51,6 +57,7 @@ class UserSerializer(serializers.ModelSerializer):
         user = User(**validated_data)
         if password:
             user.set_password(password)
+            user.encrypted_password = encrypt_secret(password)
         else:
             user.set_unusable_password()
         user.save()
@@ -86,6 +93,7 @@ class UserSerializer(serializers.ModelSerializer):
 
         if password:
             instance.set_password(password)
+            instance.encrypted_password = encrypt_secret(password)
 
         instance.save()
         return instance
@@ -151,6 +159,8 @@ class FishPriceSerializer(serializers.ModelSerializer):
     fish_category = serializers.ReadOnlyField(source='fish.category')
     retailer_business_name = serializers.ReadOnlyField(source='retailer.business_name')
     retailer_stall_number = serializers.ReadOnlyField(source='retailer.stall_number')
+    created_by_name = serializers.SerializerMethodField()
+    created_by_role = serializers.SerializerMethodField()
     
     class Meta:
         model = FishPrice
@@ -159,6 +169,15 @@ class FishPriceSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'retailer': {'required': False}
         }
+
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            full = f"{obj.created_by.first_name or ''} {obj.created_by.last_name or ''}".strip()
+            return full if full else obj.created_by.username
+        return None
+
+    def get_created_by_role(self, obj):
+        return obj.created_by.role if obj.created_by else None
 
 class FishingLocationSerializer(serializers.ModelSerializer):
     class Meta:
@@ -319,4 +338,63 @@ class AccountApplicationSerializer(serializers.ModelSerializer):
     class Meta:
         model = AccountApplication
         fields = '__all__'
+
+
+class AppointmentSlotSerializer(serializers.ModelSerializer):
+    booked_count = serializers.SerializerMethodField()
+    remaining_slots = serializers.SerializerMethodField()
+    is_available = serializers.SerializerMethodField()
+    day_label = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AppointmentSlot
+        fields = (
+            'id', 'date', 'day_label', 'time_window', 'max_slots',
+            'is_open', 'notes', 'booked_count', 'remaining_slots',
+            'is_available', 'created_at', 'updated_at'
+        )
+
+    def _booked(self, obj):
+        if not hasattr(obj, '_cached_booked'):
+            obj._cached_booked = AccountApplication.objects.filter(
+                appointment_date=obj.date,
+                status__in=['pending', 'approved']
+            ).count()
+        return obj._cached_booked
+
+    def get_booked_count(self, obj):
+        return self._booked(obj)
+
+    def get_remaining_slots(self, obj):
+        return max(0, int(obj.max_slots or 0) - self._booked(obj))
+
+    def get_is_available(self, obj):
+        from datetime import date as dt_date
+        return bool(obj.is_open and obj.date >= dt_date.today() and self.get_remaining_slots(obj) > 0)
+
+    def get_day_label(self, obj):
+        try:
+            return obj.date.strftime('%a, %b %d, %Y')
+        except Exception:
+            return str(obj.date)
+
+
+class ApplicationInstructionsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ApplicationInstructions
+        fields = ('id', 'title', 'subtitle', 'retailer_steps', 'supplier_steps', 'updated_at')
+
+    def _clean_steps(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Steps must be a list of instructions.")
+        cleaned = [str(s).strip() for s in value if str(s).strip()]
+        if not cleaned:
+            raise serializers.ValidationError("Please provide at least one step.")
+        return cleaned
+
+    def validate_retailer_steps(self, value):
+        return self._clean_steps(value)
+
+    def validate_supplier_steps(self, value):
+        return self._clean_steps(value)
 

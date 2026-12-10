@@ -36,3 +36,7 @@ staticfiles/
 # System Files
 .DS_Store
 Thumbs.db
+
+# Local tunnel binary & DB backup
+cloudflared.exe
+backend/*.bak*

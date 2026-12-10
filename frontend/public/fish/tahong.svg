@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f0fdf4"/>
+            <stop offset="100%" stop-color="#ecfdf5"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#15803d" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Perna viridis</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="shell1" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#14532d"/>
+                <stop offset="45%" stop-color="#15803d"/>
+                <stop offset="85%" stop-color="#22c55e"/>
+                <stop offset="100%" stop-color="#86efac"/>
+            </linearGradient>
+            <linearGradient id="shell2" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#064e3b"/>
+                <stop offset="60%" stop-color="#16a34a"/>
+                <stop offset="100%" stop-color="#4ade80"/>
+            </linearGradient>
+        </defs>
+        <!-- Back mussel shell (closed) -->
+        <path d="M 135,152 C 185,84 295,54 378,74 C 415,82 428,112 406,138 C 362,176 238,186 135,152 Z" fill="url(#shell2)" stroke="#052e16" stroke-width="2.5"/>
+        <!-- Growth ring arcs on back shell -->
+        <path d="M 215,96 Q 312,78 386,102" fill="none" stroke="#86efac" stroke-width="1.6" opacity="0.6"/>
+        <path d="M 248,116 Q 324,104 394,124" fill="none" stroke="#86efac" stroke-width="1.6" opacity="0.5"/>
+        <!-- Front mussel shell (slightly opened showing orange-cream meat!) -->
+        <path d="M 225,180 C 282,118 395,94 472,116 C 506,126 516,154 494,178 C 446,210 326,214 225,180 Z" fill="url(#shell1)" stroke="#052e16" stroke-width="2.6"/>
+        <!-- Bright emerald green rim -->
+        <path d="M 380,104 C 445,102 500,118 506,150 C 508,166 492,182 465,192" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round"/>
+        <!-- Growth rings on front shell -->
+        <path d="M 285,146 Q 382,116 472,138" fill="none" stroke="#bbf7d0" stroke-width="1.8" opacity="0.6"/>
+        <path d="M 315,164 Q 396,142 478,160" fill="none" stroke="#bbf7d0" stroke-width="1.6" opacity="0.5"/>
+        <!-- Byssus threads (beard) at pointed hinge -->
+        <path d="M 135,152 Q 112,162 102,176 M 135,152 Q 118,172 118,188 M 225,180 Q 204,194 196,208" fill="none" stroke="#78350f" stroke-width="2.2" stroke-linecap="round"/>
+        <!-- Small peek of plump golden-orange mussel meat inside hinge -->
+        <ellipse cx="445" cy="146" rx="22" ry="10" transform="rotate(14 445 146)" fill="#fb923c" stroke="#9a3412" stroke-width="1.6"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Smooth elongated teardrop shell</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Bright emerald-green outer rim</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Closed heavy shells with sea scent</text>
+    </g>
+</svg>

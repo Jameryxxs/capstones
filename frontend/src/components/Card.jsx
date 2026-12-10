@@ -1,19 +1,21 @@
 import React from 'react';
 
-const Card = ({ title, extra, children, style, contentStyle, interactive }) => {
+const Card = ({ title, extra, children, style, contentStyle, interactive, className = '' }) => {
   return (
-    <div 
-      className={interactive ? 'interactive-card' : ''}
+    <div
+      className={`fl-card ${interactive ? 'interactive-card' : ''} ${className}`.trim()}
       style={{
         background: 'var(--bg-card)',
         borderRadius: 'var(--radius-sm)',
-        padding: '24px',
         boxShadow: 'var(--shadow-command)',
         border: '1px solid var(--border-industrial)',
         position: 'relative',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
+        minWidth: 0,
+        maxWidth: '100%',
+        boxSizing: 'border-box',
         ...style
       }}
     >
@@ -26,7 +28,8 @@ const Card = ({ title, extra, children, style, contentStyle, interactive }) => {
         height: '12px',
         borderRight: '2px solid var(--accent-cyan)',
         borderTop: '2px solid var(--accent-cyan)',
-        opacity: 0.4
+        opacity: 0.4,
+        pointerEvents: 'none'
       }}></div>
 
       {(title || extra) && (
@@ -34,28 +37,32 @@ const Card = ({ title, extra, children, style, contentStyle, interactive }) => {
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: '10px',
-          marginBottom: '16px',
-          flexShrink: 0
+          flexWrap: 'wrap',
+          gap: '8px',
+          marginBottom: '14px',
+          flexShrink: 0,
+          minWidth: 0
         }}>
           {title && (
-            <h3 style={{ 
-              margin: 0, 
-              fontSize: '0.8rem', 
-              fontWeight: '700', 
+            <h3 style={{
+              margin: 0,
+              fontSize: '0.78rem',
+              fontWeight: '700',
               color: 'var(--text-accent)',
               textTransform: 'uppercase',
-              letterSpacing: '1.5px',
+              letterSpacing: '1.2px',
               borderLeft: '3px solid var(--accent-cyan)',
-              paddingLeft: '12px'
+              paddingLeft: '10px',
+              minWidth: 0,
+              flex: '1 1 auto'
             }}>
               {title}
             </h3>
           )}
-          {extra && <div>{extra}</div>}
+          {extra && <div style={{ flexShrink: 0, maxWidth: '100%' }}>{extra}</div>}
         </div>
       )}
-      <div style={{ width: '100%', flex: 1, minHeight: 0, ...contentStyle }}>
+      <div style={{ width: '100%', minWidth: 0, flex: 1, minHeight: 0, ...contentStyle }}>
         {children}
       </div>
     </div>

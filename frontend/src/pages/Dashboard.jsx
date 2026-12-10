@@ -1,19 +1,37 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import api from '../api';
+import api, {
+    getWsUrl,
+    getUserRole,
+    supplyApi,
+    retailerApi,
+    priceApi,
+    deliveryApi
+} from '../api';
 import Card from '../components/Card';
 import {
-    LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
-    ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend, ComposedChart
+    Line, XAxis, YAxis, CartesianGrid, Tooltip,
+    ResponsiveContainer, BarChart, Bar, Cell, Legend, ComposedChart
 } from 'recharts';
 import LoadingSpinner from '../components/LoadingSpinner';
 import BulletinBoard from '../components/BulletinBoard';
+import LiveSupplierTrackerBanner from '../components/LiveSupplierTrackerBanner';
+import {
+    AdminGovernanceStrip,
+    StaffOperationsTop,
+    RetailerDashboardView,
+    SupplierDashboardView,
+    GuestConsumerTop
+} from '../components/RoleDashboardPanels';
 
 const PIE_COLORS = ['#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#6366f1'];
 const LUCENA_PSA_POPULATION = 278924; // PSA 2020 Census of Population and Housing (Lucena City)
 
 const Dashboard = () => {
     const navigate = useNavigate();
+    const isLoggedIn = Boolean(localStorage.getItem('access_token'));
+    const userRole = (isLoggedIn ? getUserRole() : null) || 'guest';
+
     const [stats, setStats] = useState({
         total_fish: 0,
         active_retailers: 0,
@@ -29,6 +47,15 @@ const Dashboard = () => {
     const [bulletins, setBulletins] = useState([]);
     const [weather, setWeather] = useState(null);
     const [publicData, setPublicData] = useState(null);
+    const [roleData, setRoleData] = useState({
+        pendingApps: [],
+        vacantStallCodes: [],
+        recentDeliveries: [],
+        retailerProfile: null,
+        retailerListings: [],
+        supplierProfile: null,
+        supplierDeliveries: []
+    });
     const [loading, setLoading] = useState(true);
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
     const [realtimeUpdates, setRealtimeUpdates] = useState([]);
@@ -37,6 +64,8 @@ const Dashboard = () => {
     const [sufficiencyView, setSufficiencyView] = useState('comparison'); // 'comparison' | 'period'
     const [sufficiencyPeriod, setSufficiencyPeriod] = useState('30d'); // '1d' | '7d' | '30d' | 'all'
     const [volumeDistView, setVolumeDistView] = useState('species'); // 'species' | 'habitat'
+    const [liveSuppliers, setLiveSuppliers] = useState([]);
+    const [dismissedLiveIds, setDismissedLiveIds] = useState([]);
 
     useEffect(() => {
         const handleResize = () => setIsMobile(window.innerWidth <= 768);
@@ -49,19 +78,71 @@ const Dashboard = () => {
 
         const fetchData = async () => {
             try {
-                const [statsRes, weatherRes, bulletinRes, publicRes] = await Promise.all([
+                const [statsRes, weatherRes, bulletinRes, publicRes, liveRes, availRes] = await Promise.all([
                     api.get('dashboard-stats/'),
                     api.get('weather/'),
                     api.get('bulletins/'),
-                    api.get('public-dashboard/')
+                    api.get('public-dashboard/'),
+                    supplyApi.getLiveSessions().catch(() => ({ data: [] })),
+                    api.get('applications/stall_availability/').catch(() => ({ data: { stalls: [] } }))
                 ]);
                 setStats(statsRes.data);
                 setWeather(weatherRes.data);
                 setBulletins(bulletinRes.data);
                 setPublicData(publicRes.data);
+                if (Array.isArray(liveRes?.data)) {
+                    setLiveSuppliers(liveRes.data);
+                }
                 if (statsRes.data.latest_activities) {
                     setRealtimeUpdates(statsRes.data.latest_activities);
                 }
+
+                const vacantStallCodes = (availRes?.data?.stalls || [])
+                    .filter(s => !s.occupied)
+                    .map(s => s.code);
+
+                const nextRoleData = {
+                    pendingApps: [],
+                    vacantStallCodes,
+                    recentDeliveries: [],
+                    retailerProfile: null,
+                    retailerListings: [],
+                    supplierProfile: null,
+                    supplierDeliveries: []
+                };
+
+                if (userRole === 'admin') {
+                    const appsRes = await api.get('applications/').catch(() => ({ data: [] }));
+                    nextRoleData.pendingApps = Array.isArray(appsRes.data)
+                        ? appsRes.data.filter(a => a.status === 'pending')
+                        : [];
+                } else if (userRole === 'staff') {
+                    const delivRes = await deliveryApi.getAll().catch(() => ({ data: [] }));
+                    nextRoleData.recentDeliveries = Array.isArray(delivRes.data) ? delivRes.data : [];
+                } else if (userRole === 'retailer') {
+                    const [retRes, pricesRes] = await Promise.all([
+                        retailerApi.getMe().catch(() => ({ data: null })),
+                        priceApi.getMine().catch(() => ({ data: [] }))
+                    ]);
+                    nextRoleData.retailerProfile = retRes.data;
+                    const seenFish = new Map();
+                    (Array.isArray(pricesRes.data) ? pricesRes.data : []).forEach(p => {
+                        if (!seenFish.has(p.fish)) seenFish.set(p.fish, p);
+                    });
+                    nextRoleData.retailerListings = Array.from(seenFish.values());
+                } else if (userRole === 'supplier') {
+                    const [supRes, delivRes] = await Promise.all([
+                        supplyApi.getMe().catch(() => ({ data: null })),
+                        deliveryApi.getAll().catch(() => ({ data: [] }))
+                    ]);
+                    nextRoleData.supplierProfile = supRes.data;
+                    const allDelivs = Array.isArray(delivRes.data) ? delivRes.data : [];
+                    nextRoleData.supplierDeliveries = supRes.data
+                        ? allDelivs.filter(d => d.supply_source === supRes.data.id)
+                        : [];
+                }
+
+                setRoleData(nextRoleData);
             } catch (err) {
                 console.error(err);
             } finally {
@@ -69,6 +150,12 @@ const Dashboard = () => {
             }
         };
         fetchData();
+
+        // Periodically expire stale live GPS banners (>3 minutes without ping)
+        const livePruneInterval = setInterval(() => {
+            const nowSec = Date.now() / 1000;
+            setLiveSuppliers(prev => prev.filter(s => !s.updated_ts || (nowSec - s.updated_ts) <= 185));
+        }, 15000);
 
         const weatherInterval = setInterval(async () => {
             try {
@@ -79,9 +166,7 @@ const Dashboard = () => {
             }
         }, 300000);
 
-        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        const wsUrl = `${protocol}://${window.location.hostname}:8000/ws/updates/`;
-        const socket = new WebSocket(wsUrl);
+        const socket = new WebSocket(getWsUrl());
 
         socket.onmessage = (event) => {
             const data = JSON.parse(event.data);
@@ -89,6 +174,28 @@ const Dashboard = () => {
             if (data.type === 'WEATHER_UPDATE') {
                 setWeather(data.weather);
                 return;
+            }
+
+            if (data.type === 'LIVE_GPS_STOPPED') {
+                setLiveSuppliers(prev => prev.filter(s => s.id !== data.id));
+                return;
+            }
+
+            if (data.type === 'VESSEL_LOCATION_UPDATE' && data.is_live !== false) {
+                const updatedUnit = {
+                    ...data,
+                    updated_ts: data.updated_ts || (Date.now() / 1000)
+                };
+                setDismissedLiveIds(prev => prev.filter(id => id !== data.id));
+                setLiveSuppliers(prev => {
+                    const idx = prev.findIndex(s => s.id === data.id);
+                    if (idx >= 0) {
+                        const next = [...prev];
+                        next[idx] = { ...next[idx], ...updatedUnit };
+                        return next;
+                    }
+                    return [updatedUnit, ...prev];
+                });
             }
 
             // Only push valid port activity events into the Live Port Activity feed
@@ -107,6 +214,25 @@ const Dashboard = () => {
             if (data.type === 'PRICE_UPDATE' || data.type === 'DELIVERY_UPDATE') {
                 api.get('dashboard-stats/').then(res => setStats(res.data));
             }
+
+            if (data.type === 'STALL_UPDATE') {
+                api.get('applications/stall_availability/')
+                    .then(res => {
+                        const codes = (res.data?.stalls || []).filter(s => !s.occupied).map(s => s.code);
+                        setRoleData(prev => ({ ...prev, vacantStallCodes: codes }));
+                    })
+                    .catch(() => {});
+                api.get('dashboard-stats/').then(res => setStats(res.data)).catch(() => {});
+            }
+
+            if (data.type === 'NEW_APPLICATION_UPDATE' && userRole === 'admin') {
+                api.get('applications/')
+                    .then(res => {
+                        const pending = Array.isArray(res.data) ? res.data.filter(a => a.status === 'pending') : [];
+                        setRoleData(prev => ({ ...prev, pendingApps: pending }));
+                    })
+                    .catch(() => {});
+            }
         };
 
         return () => {
@@ -114,9 +240,10 @@ const Dashboard = () => {
             window.removeEventListener('online', handleOnline);
             window.removeEventListener('offline', handleOffline);
             clearInterval(weatherInterval);
+            clearInterval(livePruneInterval);
             socket.close();
         };
-    }, []);
+    }, [userRole]);
 
     // Compute Lucena City Population (PSA: 278,924) vs. Registered Fish Volume Sufficiency metrics
     // Uses DOST-FNRI / BFAR Per Capita Fish Consumption Benchmark: 36.85 kg/person/year (~0.10096 kg/person/day)
@@ -270,20 +397,78 @@ const Dashboard = () => {
         return publicData.seasonal_fish.find(f => f.trend === 'Decrease') || publicData.seasonal_fish[0];
     }, [publicData]);
 
+    const roleHeader = useMemo(() => {
+        if (userRole === 'admin') {
+            return {
+                badge: 'PORT ADMIN',
+                badgeBg: '#0f172a',
+                title: 'Admin Command Dashboard',
+                subtitle: 'Lucena Fish Port Complex Governance, Stall Approvals & Supply Sufficiency'
+            };
+        }
+        if (userRole === 'staff') {
+            return {
+                badge: 'PORT STAFF',
+                badgeBg: '#0284c7',
+                title: 'Port Staff Operations Dashboard',
+                subtitle: 'Daily Wharf Supply Tallies, Assisted Stall Management & Port Monitoring'
+            };
+        }
+        if (userRole === 'retailer') {
+            const biz = roleData.retailerProfile?.business_name;
+            const stall = roleData.retailerProfile?.stall_number;
+            return {
+                badge: stall ? `STALL ${stall}` : 'RETAILER',
+                badgeBg: '#059669',
+                title: biz ? `Retailer Dashboard — ${biz}` : 'Retailer Stall Dashboard',
+                subtitle: 'My Stall Inventory, Price Competitiveness vs. Port Average & Incoming Supply'
+            };
+        }
+        if (userRole === 'supplier') {
+            const unit = roleData.supplierProfile?.boat_name || roleData.supplierProfile?.supplier_name;
+            return {
+                badge: 'SUPPLIER / VESSEL',
+                badgeBg: '#d97706',
+                title: unit ? `Supplier Dashboard — ${unit}` : 'Supplier Voyage Dashboard',
+                subtitle: 'Live Vessel GPS Telemetry, Marine Weather Safety & Lucena Port Catch Demand'
+            };
+        }
+        return {
+            badge: 'PUBLIC BUYER GUIDE',
+            badgeBg: '#0369a1',
+            title: 'Public Fish Market Dashboard',
+            subtitle: 'Today’s Lowest Fish Prices, Best-Value Species & Open Stalls at Lucena Fish Port'
+        };
+    }, [userRole, roleData.retailerProfile, roleData.supplierProfile]);
+
     if (loading) return <LoadingSpinner size="60px" />;
 
     return (
         <div className="page-fade-in">
             {/* =====================================================================
-                TIER 1: COMMAND CENTER HEADER, BEST VALUE PILL & ACTIVE ALERTS
+                TIER 1: ROLE-SPECIFIC HEADER, BEST VALUE PILL & ACTIVE ALERTS
             ===================================================================== */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '15px' }}>
                 <div>
-                    <h1 style={{ margin: 0, color: 'var(--text-main)', fontSize: isMobile ? '1.5rem' : '2rem' }}>
-                        Dashboard Overview
-                    </h1>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <h1 style={{ margin: 0, color: 'var(--text-main)', fontSize: isMobile ? '1.45rem' : '1.95rem' }}>
+                            {roleHeader.title}
+                        </h1>
+                        <span style={{
+                            padding: '3px 10px',
+                            borderRadius: '999px',
+                            background: roleHeader.badgeBg,
+                            color: '#ffffff',
+                            fontSize: '0.68rem',
+                            fontWeight: '800',
+                            letterSpacing: '0.8px',
+                            textTransform: 'uppercase'
+                        }}>
+                            {roleHeader.badge}
+                        </span>
+                    </div>
                     <p style={{ margin: '4px 0 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>
-                        Lucena Fish Port Complex Operational Status & Supply Sufficiency
+                        {roleHeader.subtitle}
                     </p>
                 </div>
 
@@ -320,6 +505,14 @@ const Dashboard = () => {
                 </div>
             </div>
 
+            {/* LIVE SUPPLIER GPS INCOMING PROGRESS CARD (All Accounts) */}
+            <LiveSupplierTrackerBanner
+                sessions={liveSuppliers.filter(s => !dismissedLiveIds.includes(s.id))}
+                isMobile={isMobile}
+                onTrack={(unit) => navigate('/monitoring', { state: { focusBoatId: unit.id } })}
+                onDismiss={(id) => setDismissedLiveIds(prev => [...prev, id])}
+            />
+
             {/* Weather & Operational Alerts */}
             {stats.alerts && stats.alerts.length > 0 && (
                 <div className="animate-fade-in-up" style={{ marginBottom: '24px' }}>
@@ -347,13 +540,71 @@ const Dashboard = () => {
             )}
 
             {/* =====================================================================
-                TIER 2: 4 BALANCED, EQUAL-HEIGHT KPI CARDS
+                ROLE-ADAPTIVE TOP WORKSPACE
             ===================================================================== */}
-            <div className="animate-fade-in-up delay-1" style={{
+            {userRole === 'admin' && (
+                <AdminGovernanceStrip roleData={roleData} navigate={navigate} />
+            )}
+
+            {userRole === 'staff' && (
+                <StaffOperationsTop
+                    stats={stats}
+                    sufficiencyMetrics={sufficiencyMetrics}
+                    weather={weather}
+                    roleData={roleData}
+                    navigate={navigate}
+                    isMobile={isMobile}
+                />
+            )}
+
+            {userRole === 'retailer' && (
+                <RetailerDashboardView
+                    stats={stats}
+                    latestAvgPrice={latestAvgPrice}
+                    weather={weather}
+                    bulletins={bulletins}
+                    roleData={roleData}
+                    navigate={navigate}
+                    isMobile={isMobile}
+                    BulletinBoard={BulletinBoard}
+                />
+            )}
+
+            {userRole === 'supplier' && (
+                <SupplierDashboardView
+                    stats={stats}
+                    weather={weather}
+                    bulletins={bulletins}
+                    roleData={roleData}
+                    navigate={navigate}
+                    isMobile={isMobile}
+                    BulletinBoard={BulletinBoard}
+                />
+            )}
+
+            {userRole === 'guest' && (
+                <GuestConsumerTop
+                    stats={stats}
+                    latestAvgPrice={latestAvgPrice}
+                    bestFish={bestFish}
+                    weather={weather}
+                    bulletins={bulletins}
+                    roleData={roleData}
+                    navigate={navigate}
+                    isMobile={isMobile}
+                    BulletinBoard={BulletinBoard}
+                />
+            )}
+
+            {/* =====================================================================
+                TIER 2: 4 PORT COMMAND KPI CARDS (Admin Full Overview)
+            ===================================================================== */}
+            {userRole === 'admin' && (
+            <div className="animate-fade-in-up delay-1 mobile-kpi-grid" style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
                 gap: '20px',
-                marginBottom: '28px',
+                marginBottom: '24px',
                 alignItems: 'stretch'
             }}>
                 {/* KPI 1: Today's Port Landings */}
@@ -464,13 +715,14 @@ const Dashboard = () => {
                     )}
                 </Card>
             </div>
+            )}
 
             {/* =====================================================================
                 TIER 3: PRIMARY ANALYTICS CHARTS (1.45fr / 1fr Side-by-Side)
             ===================================================================== */}
             <div className="animate-fade-in-up delay-2" style={{
                 display: 'grid',
-                gridTemplateColumns: isMobile ? '1fr' : '1.45fr 1fr',
+                gridTemplateColumns: (isMobile || userRole === 'supplier') ? '1fr' : '1.45fr 1fr',
                 gap: '20px',
                 marginBottom: '28px'
             }}>
@@ -499,6 +751,7 @@ const Dashboard = () => {
                     </div>
                 </Card>
 
+                {userRole !== 'supplier' && (
                 <Card
                     title={
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '8px' }}>
@@ -548,7 +801,7 @@ const Dashboard = () => {
                         return (
                             <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', gap: '10px' }}>
                                 {/* Top Summary Strip */}
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', background: 'var(--secondary-blue)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-industrial)' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(auto-fit, minmax(110px, 1fr))' : 'repeat(3, 1fr)', gap: '8px', background: 'var(--secondary-blue)', padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-industrial)' }}>
                                     <div>
                                         <div style={{ fontSize: '0.63rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase' }}>30-Day Port Total</div>
                                         <div style={{ fontSize: '0.88rem', fontWeight: '800', color: 'var(--primary-navy)', marginTop: '1px' }}>
@@ -737,11 +990,14 @@ const Dashboard = () => {
                         );
                     })()}
                 </Card>
+                )}
             </div>
 
             {/* =====================================================================
                 TIER 4: LUCENA CITY POPULATION (PSA) vs. REGISTERED FISH SUPPLY SUFFICIENCY
+                (Shown for Admin, Port Staff, and Public Transparency — omitted on Retailer & Supplier daily consoles)
             ===================================================================== */}
+            {(userRole === 'admin' || userRole === 'staff' || userRole === 'guest') && (
             <div className="animate-fade-in-up delay-3" style={{ marginBottom: '28px' }}>
                 <Card
                     style={{ borderTop: '4px solid var(--accent-cyan)' }}
@@ -933,10 +1189,12 @@ const Dashboard = () => {
                     </div>
                 </Card>
             </div>
+            )}
 
             {/* =====================================================================
-                TIER 5: LIVE OPERATIONS & ADVISORIES (1fr / 1fr Side-by-Side)
+                TIER 5: LIVE OPERATIONS & ADVISORIES (Admin & Staff — Retailers/Suppliers/Guests already have Bulletins in their top workspace)
             ===================================================================== */}
+            {(userRole === 'admin' || userRole === 'staff') && (
             <div className="animate-fade-in-up delay-4" style={{
                 display: 'grid',
                 gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
@@ -1076,6 +1334,7 @@ const Dashboard = () => {
                 {/* Official Port Bulletin Board */}
                 <BulletinBoard bulletins={bulletins} />
             </div>
+            )}
 
             {/* =====================================================================
                 TIER 6: SEASONAL INSIGHTS & TOP SUPPLYING MUNICIPALITIES (2-Column Grid)
@@ -1083,7 +1342,7 @@ const Dashboard = () => {
             {publicData && (
                 <div className="animate-fade-in-up delay-5" style={{
                     display: 'grid',
-                    gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr',
+                    gridTemplateColumns: (isMobile || userRole === 'retailer') ? '1fr' : '1.2fr 1fr',
                     gap: '20px',
                     marginBottom: '30px'
                 }}>
@@ -1123,6 +1382,7 @@ const Dashboard = () => {
                         </div>
                     </Card>
 
+                    {userRole !== 'retailer' && (
                     <Card title="TOP SUPPLYING MUNICIPALITIES (THIS MONTH)">
                         <div className="table-responsive" style={{ border: 'none', maxHeight: '380px', overflowY: 'auto' }}>
                             <table className="table" style={{ minWidth: '100%' }}>
@@ -1151,13 +1411,14 @@ const Dashboard = () => {
                             </table>
                         </div>
                     </Card>
+                    )}
                 </div>
             )}
 
             {/* =====================================================================
                 TIER 7: PREVAILING SPECIES RETAIL PRICES & 7-DAY LANDED VOLUME
             ===================================================================== */}
-            {stats.species_prices && stats.species_prices.length > 0 && (
+            {stats.species_prices && stats.species_prices.length > 0 && userRole !== 'supplier' && (
                 <div className="animate-fade-in-up" style={{ marginBottom: '30px' }}>
                     <Card
                         title="Prevailing Species Retail Prices & 7-Day Landed Volume"
@@ -1179,22 +1440,24 @@ const Dashboard = () => {
                                 >
                                     Compare All Stall Offers
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={() => navigate('/analytics')}
-                                    style={{
-                                        padding: '5px 10px',
-                                        fontSize: '0.72rem',
-                                        fontWeight: '700',
-                                        background: '#1e293b',
-                                        color: '#ffffff',
-                                        border: 'none',
-                                        borderRadius: '4px',
-                                        cursor: 'pointer'
-                                    }}
-                                >
-                                    AI 7-Day Forecast
-                                </button>
+                                {(userRole === 'admin' || userRole === 'staff') && (
+                                    <button
+                                        type="button"
+                                        onClick={() => navigate('/analytics')}
+                                        style={{
+                                            padding: '5px 10px',
+                                            fontSize: '0.72rem',
+                                            fontWeight: '700',
+                                            background: '#1e293b',
+                                            color: '#ffffff',
+                                            border: 'none',
+                                            borderRadius: '4px',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        AI 7-Day Forecast
+                                    </button>
+                                )}
                             </div>
                         }
                     >

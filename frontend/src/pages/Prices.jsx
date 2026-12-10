@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
-import api from '../api';
+import api, { getWsUrl } from '../api';
 import Table from '../components/Table';
 import LoadingSpinner from '../components/LoadingSpinner';
 
@@ -27,6 +27,8 @@ const Prices = () => {
     const [minPrice, setMinPrice] = useState('');
     const [maxPrice, setMaxPrice] = useState('');
     const [newPriceIds, setNewPriceIds] = useState([]);
+    const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+    const [mobileVisibleCount, setMobileVisibleCount] = useState(25);
 
     const fetchPrices = () => {
         setLoading(true);
@@ -63,10 +65,7 @@ const Prices = () => {
 
         const connectWebSocket = () => {
             if (isUnmounted) return;
-            const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const wsPort = process.env.REACT_APP_BACKEND_PORT || '8000';
-            const wsUrl = `${wsProtocol}//${window.location.hostname}:${wsPort}/ws/updates/`;
-            socket = new WebSocket(wsUrl);
+            socket = new WebSocket(getWsUrl());
 
             socket.onmessage = (event) => {
                 try {
@@ -247,6 +246,16 @@ const Prices = () => {
         };
     }, [processedPrices, speciesSummaryList, selectedDate]);
 
+    useEffect(() => {
+        setMobileVisibleCount(25);
+    }, [viewMode, searchQuery, selectedDate, categoryFilter, availabilityFilter, sortOrder, minPrice, maxPrice, retailerFilter]);
+
+    const activeExtraFilterCount = (selectedDate ? 1 : 0) + (minPrice ? 1 : 0) + (maxPrice ? 1 : 0);
+    const hasAnyActiveFilter = Boolean(
+        searchQuery || selectedDate || minPrice || maxPrice || retailerFilter ||
+        categoryFilter !== 'all' || availabilityFilter !== 'all' || sortOrder !== 'price_asc'
+    );
+
     const handleResetFilters = () => {
         setSearchQuery('');
         setSelectedDate('');
@@ -257,6 +266,7 @@ const Prices = () => {
         setMaxPrice('');
         setRetailerFilter('');
         setRetailerLabel('');
+        setShowAdvancedFilters(false);
     };
 
     const stallColumns = [
@@ -524,61 +534,74 @@ const Prices = () => {
             {/* =====================================================================
                 HEADER & VIEW MODE SWITCHER
             ===================================================================== */}
-            <div style={{ marginBottom: '22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px' }}>
+            <div style={{
+                marginBottom: isMobile ? '14px' : '22px',
+                display: 'flex',
+                flexDirection: isMobile ? 'column' : 'row',
+                justifyContent: 'space-between',
+                alignItems: isMobile ? 'stretch' : 'center',
+                flexWrap: 'wrap',
+                gap: isMobile ? '10px' : '15px'
+            }}>
                 <div>
-                    <h1 style={{ margin: 0, color: 'var(--primary-navy)', fontSize: isMobile ? '1.5rem' : '2rem' }}>
+                    <h1 style={{ margin: 0, color: 'var(--primary-navy)', fontSize: isMobile ? '1.35rem' : '2rem' }}>
                         Market Price List
                     </h1>
-                    <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '0.82rem' }}>
+                    <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: isMobile ? '0.76rem' : '0.82rem', lineHeight: 1.35 }}>
                         Daily retail fish prices, stall availability, and price comparison at Lucena Fish Port Complex
                     </p>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', gap: '8px', width: isMobile ? '100%' : 'auto' }}>
                     {retailerFilter && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '7px 14px', background: 'rgba(14, 165, 233, 0.1)', border: '1px solid var(--accent-cyan)', borderRadius: '20px', fontSize: '0.78rem', fontWeight: '800' }}>
-                            <span>Showing Stall: {retailerLabel}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '7px 12px', background: 'rgba(14, 165, 233, 0.1)', border: '1px solid var(--accent-cyan)', borderRadius: '10px', fontSize: '0.76rem', fontWeight: '800' }}>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Stall: {retailerLabel}</span>
                             <button
+                                type="button"
                                 onClick={() => { setRetailerFilter(''); setRetailerLabel(''); }}
-                                style={{ background: 'transparent', border: 'none', color: 'var(--fail-red)', fontWeight: '900', cursor: 'pointer' }}
+                                style={{ background: 'transparent', border: 'none', color: 'var(--fail-red)', fontWeight: '900', cursor: 'pointer', flexShrink: 0 }}
                             >
                                 Clear
                             </button>
                         </div>
                     )}
 
-                    <div style={{ display: 'flex', background: 'var(--secondary-blue)', padding: '4px', borderRadius: '8px', border: '1px solid var(--border-industrial)' }}>
+                    <div style={{ display: 'flex', width: isMobile ? '100%' : 'auto', background: 'var(--secondary-blue)', padding: '4px', borderRadius: '8px', border: '1px solid var(--border-industrial)', boxSizing: 'border-box' }}>
                         <button
                             type="button"
                             onClick={() => setViewMode('stalls')}
                             style={{
-                                padding: '7px 14px',
-                                fontSize: '0.73rem',
+                                flex: isMobile ? 1 : '0 0 auto',
+                                padding: isMobile ? '9px 8px' : '7px 14px',
+                                fontSize: isMobile ? '0.72rem' : '0.73rem',
                                 fontWeight: '800',
                                 borderRadius: '6px',
                                 border: 'none',
                                 cursor: 'pointer',
                                 background: viewMode === 'stalls' ? 'var(--primary-navy)' : 'transparent',
-                                color: viewMode === 'stalls' ? '#fff' : 'var(--text-muted)'
+                                color: viewMode === 'stalls' ? '#fff' : 'var(--text-muted)',
+                                whiteSpace: 'nowrap'
                             }}
                         >
-                            All Stall Offers ({processedPrices.length})
+                            All Stalls ({processedPrices.length})
                         </button>
                         <button
                             type="button"
                             onClick={() => setViewMode('summary')}
                             style={{
-                                padding: '7px 14px',
-                                fontSize: '0.73rem',
+                                flex: isMobile ? 1 : '0 0 auto',
+                                padding: isMobile ? '9px 8px' : '7px 14px',
+                                fontSize: isMobile ? '0.72rem' : '0.73rem',
                                 fontWeight: '800',
                                 borderRadius: '6px',
                                 border: 'none',
                                 cursor: 'pointer',
                                 background: viewMode === 'summary' ? 'var(--primary-navy)' : 'transparent',
-                                color: viewMode === 'summary' ? '#fff' : 'var(--text-muted)'
+                                color: viewMode === 'summary' ? '#fff' : 'var(--text-muted)',
+                                whiteSpace: 'nowrap'
                             }}
                         >
-                            Species Price Summary ({speciesSummaryList.length})
+                            Species ({speciesSummaryList.length})
                         </button>
                     </div>
                 </div>
@@ -588,60 +611,59 @@ const Prices = () => {
                 TIER 1: 4-CARD MARKET PRICE INTELLIGENCE STRIP
             ===================================================================== */}
             {priceIntel && (
-                <div style={{
+                <div className="mobile-kpi-grid" style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                    gap: '16px',
-                    marginBottom: '22px'
+                    gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(220px, 1fr))',
+                    gap: isMobile ? '8px' : '16px',
+                    marginBottom: isMobile ? '14px' : '22px'
                 }}>
-                    <Card interactive style={{ borderTop: '4px solid var(--primary-navy)' }}>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.68rem', fontWeight: '800', letterSpacing: '1px' }}>
-                            ACTIVE MARKET DATE & OFFERS
+                    <Card interactive style={{ borderTop: '4px solid var(--primary-navy)', padding: isMobile ? '11px' : undefined }}>
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: isMobile ? '0.6rem' : '0.68rem', fontWeight: '800', letterSpacing: isMobile ? '0.4px' : '1px' }}>
+                            {isMobile ? 'MARKET DATE' : 'ACTIVE MARKET DATE & OFFERS'}
                         </p>
-                        <h2 style={{ margin: '8px 0', fontSize: '1.55rem', color: 'var(--primary-navy)' }}>
+                        <h2 style={{ margin: isMobile ? '4px 0' : '8px 0', fontSize: isMobile ? '1.02rem' : '1.55rem', color: 'var(--primary-navy)', lineHeight: 1.2 }}>
                             {priceIntel.activeDate}
                         </h2>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.73rem', fontWeight: '700' }}>
-                            {priceIntel.totalOffers} Stall Price Entries • Avg: ₱{priceIntel.avgAll}/kg
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: isMobile ? '0.66rem' : '0.73rem', fontWeight: '700', lineHeight: 1.3 }}>
+                            {priceIntel.totalOffers} Offers • Avg ₱{priceIntel.avgAll}/kg
                         </p>
                     </Card>
 
-                    <Card interactive style={{ borderTop: '4px solid var(--success-green)' }}>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.68rem', fontWeight: '800', letterSpacing: '1px' }}>
-                            {searchQuery ? `LOWEST STALL OFFER (${searchQuery.toUpperCase()})` : 'LOWEST STALL OFFER TODAY'}
+                    <Card interactive style={{ borderTop: '4px solid var(--success-green)', padding: isMobile ? '11px' : undefined }}>
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: isMobile ? '0.6rem' : '0.68rem', fontWeight: '800', letterSpacing: isMobile ? '0.4px' : '1px' }}>
+                            {searchQuery ? `LOWEST (${searchQuery.toUpperCase()})` : 'LOWEST OFFER TODAY'}
                         </p>
-                        <h2 style={{ margin: '8px 0', fontSize: '1.65rem', color: 'var(--success-green)' }}>
-                            ₱{parseFloat(priceIntel.bestOverallOffer.price_per_kilo).toFixed(2)} / kg
+                        <h2 style={{ margin: isMobile ? '4px 0' : '8px 0', fontSize: isMobile ? '1.08rem' : '1.65rem', color: 'var(--success-green)', lineHeight: 1.2 }}>
+                            ₱{parseFloat(priceIntel.bestOverallOffer.price_per_kilo).toFixed(2)}<span style={{ fontSize: isMobile ? '0.68rem' : '0.9rem' }}>/kg</span>
                         </h2>
-                        <p style={{ margin: 0, color: 'var(--text-main)', fontSize: '0.74rem', fontWeight: '800' }}>
-                            {priceIntel.bestOverallOffer.fish_name} @ {priceIntel.bestOverallOffer.retailer_business_name}
-                            {priceIntel.bestOverallOffer.retailer_stall_number ? ` (${priceIntel.bestOverallOffer.retailer_stall_number})` : ''}
+                        <p style={{ margin: 0, color: 'var(--text-main)', fontSize: isMobile ? '0.66rem' : '0.74rem', fontWeight: '800', lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                            {priceIntel.bestOverallOffer.fish_name} @ {priceIntel.bestOverallOffer.retailer_stall_number || priceIntel.bestOverallOffer.retailer_business_name}
                         </p>
                     </Card>
 
-                    <Card interactive style={{ borderTop: '4px solid var(--accent-cyan)' }}>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.68rem', fontWeight: '800', letterSpacing: '1px' }}>
-                            BEST VALUE SPECIES (AVG PRICE)
+                    <Card interactive style={{ borderTop: '4px solid var(--accent-cyan)', padding: isMobile ? '11px' : undefined }}>
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: isMobile ? '0.6rem' : '0.68rem', fontWeight: '800', letterSpacing: isMobile ? '0.4px' : '1px' }}>
+                            {isMobile ? 'BEST VALUE SPECIES' : 'BEST VALUE SPECIES (AVG PRICE)'}
                         </p>
-                        <h2 style={{ margin: '8px 0', fontSize: '1.55rem', color: 'var(--accent-cyan)' }}>
+                        <h2 style={{ margin: isMobile ? '4px 0' : '8px 0', fontSize: isMobile ? '1.02rem' : '1.55rem', color: 'var(--accent-cyan)', lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {priceIntel.bestValueSpecies ? priceIntel.bestValueSpecies.fish_name : '—'}
                         </h2>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.74rem', fontWeight: '700' }}>
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: isMobile ? '0.66rem' : '0.74rem', fontWeight: '700', lineHeight: 1.3 }}>
                             {priceIntel.bestValueSpecies
-                                ? `Market Avg: ₱${priceIntel.bestValueSpecies.avg_price.toFixed(2)}/kg (${priceIntel.bestValueSpecies.inStockStalls} Stalls)`
+                                ? `Avg ₱${priceIntel.bestValueSpecies.avg_price.toFixed(2)}/kg (${priceIntel.bestValueSpecies.inStockStalls} Stalls)`
                                 : 'Filtered Market View'}
                         </p>
                     </Card>
 
-                    <Card interactive style={{ borderTop: '4px solid var(--safety-orange)' }}>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.68rem', fontWeight: '800', letterSpacing: '1px' }}>
-                            ACTIVE STALLS WITH STOCK
+                    <Card interactive style={{ borderTop: '4px solid var(--safety-orange)', padding: isMobile ? '11px' : undefined }}>
+                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: isMobile ? '0.6rem' : '0.68rem', fontWeight: '800', letterSpacing: isMobile ? '0.4px' : '1px' }}>
+                            {isMobile ? 'STALLS IN STOCK' : 'ACTIVE STALLS WITH STOCK'}
                         </p>
-                        <h2 style={{ margin: '8px 0', fontSize: '1.65rem', color: 'var(--primary-navy)' }}>
-                            {priceIntel.activeStallCount} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>STALLS</span>
+                        <h2 style={{ margin: isMobile ? '4px 0' : '8px 0', fontSize: isMobile ? '1.08rem' : '1.65rem', color: 'var(--primary-navy)', lineHeight: 1.2 }}>
+                            {priceIntel.activeStallCount} <span style={{ fontSize: isMobile ? '0.68rem' : '0.85rem', color: 'var(--text-muted)' }}>STALLS</span>
                         </h2>
-                        <p style={{ margin: 0, color: 'var(--success-green)', fontSize: '0.73rem', fontWeight: '800' }}>
-                            Reporting Available / Low Stock Today
+                        <p style={{ margin: 0, color: 'var(--success-green)', fontSize: isMobile ? '0.66rem' : '0.73rem', fontWeight: '800', lineHeight: 1.3 }}>
+                            Reporting Stock Today
                         </p>
                     </Card>
                 </div>
@@ -650,13 +672,25 @@ const Prices = () => {
             {/* =====================================================================
                 TIER 2: SMART FILTER & SORT BAR
             ===================================================================== */}
-            <Card style={{ padding: isMobile ? '15px' : '22px', marginBottom: '20px' }}>
+            <Card style={{ padding: isMobile ? '12px' : '22px', marginBottom: isMobile ? '14px' : '20px' }}>
                 {/* Quick Category & Availability Pills */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px', paddingBottom: '14px', borderBottom: '1px solid var(--border-industrial)' }}>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.72rem', fontWeight: '800', color: 'var(--text-muted)', marginRight: '4px' }}>CATEGORY:</span>
+                <div style={{
+                    display: 'flex',
+                    flexDirection: isMobile ? 'column' : 'row',
+                    justifyContent: 'space-between',
+                    alignItems: isMobile ? 'stretch' : 'center',
+                    flexWrap: 'wrap',
+                    gap: isMobile ? '10px' : '12px',
+                    marginBottom: isMobile ? '12px' : '16px',
+                    paddingBottom: isMobile ? '10px' : '14px',
+                    borderBottom: '1px solid var(--border-industrial)'
+                }}>
+                    <div className="mobile-scroll-tabs" style={{ alignItems: 'center' }}>
+                        {!isMobile && (
+                            <span style={{ fontSize: '0.72rem', fontWeight: '800', color: 'var(--text-muted)', marginRight: '4px' }}>CATEGORY:</span>
+                        )}
                         {[
-                            { id: 'all', label: 'All Categories' },
+                            { id: 'all', label: isMobile ? 'All Fish' : 'All Categories' },
                             { id: 'saltwater', label: 'Saltwater' },
                             { id: 'freshwater', label: 'Freshwater' }
                         ].map(cat => (
@@ -665,143 +699,544 @@ const Prices = () => {
                                 type="button"
                                 onClick={() => setCategoryFilter(cat.id)}
                                 style={{
-                                    padding: '5px 12px',
+                                    padding: isMobile ? '7px 12px' : '5px 12px',
                                     fontSize: '0.72rem',
                                     fontWeight: '800',
                                     borderRadius: '16px',
                                     cursor: 'pointer',
                                     border: categoryFilter === cat.id ? 'none' : '1px solid var(--border-industrial)',
                                     background: categoryFilter === cat.id ? 'var(--accent-cyan)' : 'var(--secondary-blue)',
-                                    color: categoryFilter === cat.id ? '#fff' : 'var(--text-muted)'
+                                    color: categoryFilter === cat.id ? '#fff' : 'var(--text-muted)',
+                                    whiteSpace: 'nowrap'
                                 }}
                             >
                                 {cat.label}
                             </button>
                         ))}
+                        {isMobile && (
+                            <button
+                                type="button"
+                                onClick={() => setAvailabilityFilter(availabilityFilter === 'available' ? 'all' : 'available')}
+                                style={{
+                                    padding: '7px 12px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: '800',
+                                    borderRadius: '16px',
+                                    cursor: 'pointer',
+                                    border: availabilityFilter === 'available' ? '1px solid var(--success-green)' : '1px solid var(--border-industrial)',
+                                    background: availabilityFilter === 'available' ? 'rgba(16, 185, 129, 0.14)' : 'var(--secondary-blue)',
+                                    color: availabilityFilter === 'available' ? 'var(--success-green)' : 'var(--text-muted)',
+                                    whiteSpace: 'nowrap'
+                                }}
+                            >
+                                {availabilityFilter === 'available' ? 'In-Stock Only ✓' : 'In-Stock Only'}
+                            </button>
+                        )}
                     </div>
 
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                        <button
-                            type="button"
-                            onClick={() => setAvailabilityFilter(availabilityFilter === 'available' ? 'all' : 'available')}
-                            style={{
-                                padding: '5px 12px',
-                                fontSize: '0.72rem',
-                                fontWeight: '800',
-                                borderRadius: '16px',
-                                cursor: 'pointer',
-                                border: availabilityFilter === 'available' ? '1px solid var(--success-green)' : '1px solid var(--border-industrial)',
-                                background: availabilityFilter === 'available' ? 'rgba(16, 185, 129, 0.14)' : 'var(--secondary-blue)',
-                                color: availabilityFilter === 'available' ? 'var(--success-green)' : 'var(--text-muted)'
-                            }}
-                        >
-                            {availabilityFilter === 'available' ? 'Showing In-Stock Stalls Only' : 'Hide Sold-Out Stalls'}
-                        </button>
+                    {!isMobile && (
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                            <button
+                                type="button"
+                                onClick={() => setAvailabilityFilter(availabilityFilter === 'available' ? 'all' : 'available')}
+                                style={{
+                                    padding: '5px 12px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: '800',
+                                    borderRadius: '16px',
+                                    cursor: 'pointer',
+                                    border: availabilityFilter === 'available' ? '1px solid var(--success-green)' : '1px solid var(--border-industrial)',
+                                    background: availabilityFilter === 'available' ? 'rgba(16, 185, 129, 0.14)' : 'var(--secondary-blue)',
+                                    color: availabilityFilter === 'available' ? 'var(--success-green)' : 'var(--text-muted)'
+                                }}
+                            >
+                                {availabilityFilter === 'available' ? 'Showing In-Stock Stalls Only' : 'Hide Sold-Out Stalls'}
+                            </button>
 
-                        <button
-                            type="button"
-                            onClick={handleResetFilters}
-                            style={{
-                                padding: '5px 12px',
-                                fontSize: '0.72rem',
-                                fontWeight: '800',
-                                borderRadius: '16px',
-                                cursor: 'pointer',
-                                border: '1px solid var(--border-industrial)',
-                                background: 'white',
-                                color: 'var(--text-muted)'
-                            }}
-                        >
-                            Reset Filters
-                        </button>
-                    </div>
+                            <button
+                                type="button"
+                                onClick={handleResetFilters}
+                                style={{
+                                    padding: '5px 12px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: '800',
+                                    borderRadius: '16px',
+                                    cursor: 'pointer',
+                                    border: '1px solid var(--border-industrial)',
+                                    background: 'white',
+                                    color: 'var(--text-muted)'
+                                }}
+                            >
+                                Reset Filters
+                            </button>
+                        </div>
+                    )}
                 </div>
 
-                {/* Detailed Filter Inputs */}
-                <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '14px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                    <div style={{ flex: '1 1 190px' }}>
-                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '5px' }}>
-                            FISH SPECIES:
+                {/* Detailed Filter Inputs (Clean CSS Grid — No Broken Flex-Column Basis) */}
+                <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : '1.4fr 1.2fr 1.1fr 0.85fr 0.85fr',
+                    gap: isMobile ? '10px' : '14px',
+                    alignItems: 'end'
+                }}>
+                    <div style={{ minWidth: 0 }}>
+                        <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '4px' }}>
+                            FISH SPECIES
                         </label>
                         <select
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            style={{ width: '100%', padding: '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                            style={{ width: '100%', padding: isMobile ? '9px 8px' : '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
                         >
-                            <option value="">All Species ({fishes.length})</option>
+                            <option value="">All ({fishes.length})</option>
                             {fishes.map(f => (
                                 <option key={f.id} value={f.fish_name}>{f.fish_name}</option>
                             ))}
                         </select>
                     </div>
 
-                    <div style={{ flex: '1 1 170px' }}>
-                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '5px' }}>
-                            SORT BY:
+                    <div style={{ minWidth: 0 }}>
+                        <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '4px' }}>
+                            SORT BY
                         </label>
                         <select
                             value={sortOrder}
                             onChange={(e) => setSortOrder(e.target.value)}
-                            style={{ width: '100%', padding: '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                            style={{ width: '100%', padding: isMobile ? '9px 8px' : '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
                         >
-                            <option value="price_asc">Lowest Price First (₱ ↑)</option>
-                            <option value="price_desc">Highest Price First (₱ ↓)</option>
-                            <option value="species_asc">Species Name (A–Z)</option>
+                            <option value="price_asc">Lowest Price (₱ ↑)</option>
+                            <option value="price_desc">Highest Price (₱ ↓)</option>
+                            <option value="species_asc">Species (A–Z)</option>
                         </select>
                     </div>
 
-                    <div style={{ flex: '1 1 150px' }}>
-                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '5px' }}>
-                            MARKET DATE:
-                        </label>
-                        <input
-                            type="date"
-                            value={selectedDate}
-                            onChange={(e) => setSelectedDate(e.target.value)}
-                            style={{ width: '100%', padding: '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
-                        />
-                    </div>
+                    {isMobile && (
+                        <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            <button
+                                type="button"
+                                onClick={() => setShowAdvancedFilters(prev => !prev)}
+                                style={{
+                                    flex: 1,
+                                    padding: '8px 10px',
+                                    fontSize: '0.73rem',
+                                    fontWeight: '800',
+                                    borderRadius: '6px',
+                                    cursor: 'pointer',
+                                    border: (showAdvancedFilters || activeExtraFilterCount > 0) ? '1px solid var(--accent-cyan)' : '1px solid var(--border-industrial)',
+                                    background: (showAdvancedFilters || activeExtraFilterCount > 0) ? 'rgba(14, 165, 233, 0.08)' : '#f8fafc',
+                                    color: (showAdvancedFilters || activeExtraFilterCount > 0) ? 'var(--primary-navy)' : 'var(--text-muted)',
+                                    textAlign: 'center'
+                                }}
+                            >
+                                {showAdvancedFilters ? 'Hide Date & Price Range ▲' : `Date & Price Range${activeExtraFilterCount > 0 ? ` (${activeExtraFilterCount})` : ''} ▼`}
+                            </button>
+                            {hasAnyActiveFilter && (
+                                <button
+                                    type="button"
+                                    onClick={handleResetFilters}
+                                    style={{
+                                        padding: '8px 12px',
+                                        fontSize: '0.73rem',
+                                        fontWeight: '800',
+                                        borderRadius: '6px',
+                                        cursor: 'pointer',
+                                        border: '1px solid #fecaca',
+                                        background: '#fef2f2',
+                                        color: '#dc2626',
+                                        whiteSpace: 'nowrap'
+                                    }}
+                                >
+                                    Reset
+                                </button>
+                            )}
+                        </div>
+                    )}
 
-                    <div style={{ flex: '1 1 110px' }}>
-                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '5px' }}>
-                            MIN PRICE (₱):
-                        </label>
-                        <input
-                            type="number"
-                            placeholder="Min ₱"
-                            value={minPrice}
-                            onChange={(e) => setMinPrice(e.target.value)}
-                            style={{ width: '100%', padding: '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
-                        />
-                    </div>
+                    {(!isMobile || showAdvancedFilters) && (
+                        <>
+                            <div style={{ minWidth: 0, gridColumn: isMobile ? '1 / -1' : 'auto' }}>
+                                <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '4px' }}>
+                                    MARKET DATE
+                                </label>
+                                <input
+                                    type="date"
+                                    value={selectedDate}
+                                    onChange={(e) => setSelectedDate(e.target.value)}
+                                    style={{ width: '100%', padding: isMobile ? '9px 10px' : '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                                />
+                            </div>
 
-                    <div style={{ flex: '1 1 110px' }}>
-                        <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '5px' }}>
-                            MAX PRICE (₱):
-                        </label>
-                        <input
-                            type="number"
-                            placeholder="Max ₱"
-                            value={maxPrice}
-                            onChange={(e) => setMaxPrice(e.target.value)}
-                            style={{ width: '100%', padding: '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
-                        />
-                    </div>
+                            <div style={{ minWidth: 0 }}>
+                                <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '4px' }}>
+                                    MIN PRICE (₱)
+                                </label>
+                                <input
+                                    type="number"
+                                    placeholder="Min ₱"
+                                    value={minPrice}
+                                    onChange={(e) => setMinPrice(e.target.value)}
+                                    style={{ width: '100%', padding: isMobile ? '9px 10px' : '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                                />
+                            </div>
+
+                            <div style={{ minWidth: 0 }}>
+                                <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: '800', display: 'block', marginBottom: '4px' }}>
+                                    MAX PRICE (₱)
+                                </label>
+                                <input
+                                    type="number"
+                                    placeholder="Max ₱"
+                                    value={maxPrice}
+                                    onChange={(e) => setMaxPrice(e.target.value)}
+                                    style={{ width: '100%', padding: isMobile ? '9px 10px' : '10px', border: '1px solid var(--border-industrial)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                                />
+                            </div>
+                        </>
+                    )}
                 </div>
             </Card>
 
             {/* =====================================================================
-                TIER 3: DATA TABLE (STALL-BY-STALL OFFERS OR SPECIES SUMMARY)
+                TIER 3: DATA VIEW (MOBILE PRICE CARDS / DESKTOP TABLE)
             ===================================================================== */}
-            <Card style={{ padding: isMobile ? '10px' : '25px', minHeight: '300px' }}>
+            <Card style={{ padding: isMobile ? '12px' : '25px', minHeight: '260px' }}>
                 {loading ? (
                     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '200px' }}>
                         <LoadingSpinner size="50px" />
                     </div>
                 ) : processedPrices.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-                        <h3>No matching fish prices found.</h3>
-                        <p>Try resetting your filters or clearing the date selector to view the latest market prices.</p>
+                    <div style={{ textAlign: 'center', padding: '36px 16px', color: 'var(--text-muted)' }}>
+                        <h3 style={{ margin: '0 0 6px', color: 'var(--primary-navy)' }}>No matching fish prices found.</h3>
+                        <p style={{ margin: '0 0 14px', fontSize: '0.82rem' }}>Try resetting your filters or clearing the date selector to view the latest market prices.</p>
+                        <button
+                            type="button"
+                            onClick={handleResetFilters}
+                            style={{
+                                padding: '9px 16px',
+                                borderRadius: '6px',
+                                border: 'none',
+                                background: 'var(--primary-navy)',
+                                color: '#fff',
+                                fontSize: '0.78rem',
+                                fontWeight: '800',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            Reset All Filters
+                        </button>
+                    </div>
+                ) : isMobile ? (
+                    /* ================= MOBILE NATIVE CARD LIST VIEW ================= */
+                    <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', fontSize: '0.72rem', fontWeight: '700', color: 'var(--text-muted)' }}>
+                            <span>
+                                {viewMode === 'summary'
+                                    ? `Showing ${Math.min(mobileVisibleCount, speciesSummaryList.length)} of ${speciesSummaryList.length} species`
+                                    : `Showing ${Math.min(mobileVisibleCount, processedPrices.length)} of ${processedPrices.length} stall offers`}
+                            </span>
+                            <span style={{ color: 'var(--success-green)', fontWeight: '800' }}>● Best Price</span>
+                        </div>
+
+                        {viewMode === 'summary' ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                {speciesSummaryList.slice(0, mobileVisibleCount).map((row) => (
+                                    <div
+                                        key={row.fish_name}
+                                        style={{
+                                            background: '#ffffff',
+                                            border: '1px solid var(--border-industrial)',
+                                            borderLeft: '4px solid var(--accent-cyan)',
+                                            borderRadius: '10px',
+                                            padding: '12px',
+                                            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)'
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px', marginBottom: '8px' }}>
+                                            <div style={{ minWidth: 0 }}>
+                                                <div style={{ fontWeight: '800', fontSize: '0.96rem', color: 'var(--primary-navy)', lineHeight: 1.2 }}>
+                                                    {row.fish_name}
+                                                </div>
+                                                <span style={{
+                                                    display: 'inline-block',
+                                                    marginTop: '4px',
+                                                    padding: '2px 8px',
+                                                    borderRadius: '12px',
+                                                    fontSize: '0.62rem',
+                                                    fontWeight: '800',
+                                                    background: row.fish_category === 'freshwater' ? 'rgba(14, 165, 233, 0.08)' : 'rgba(16, 185, 129, 0.08)',
+                                                    color: row.fish_category === 'freshwater' ? 'var(--accent-cyan)' : 'var(--success-green)',
+                                                    border: `1px solid ${row.fish_category === 'freshwater' ? 'rgba(14, 165, 233, 0.25)' : 'rgba(16, 185, 129, 0.25)'}`,
+                                                    textTransform: 'uppercase'
+                                                }}>
+                                                    {row.fish_category}
+                                                </span>
+                                            </div>
+                                            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                                <div style={{ fontSize: '0.62rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Avg Price</div>
+                                                <div style={{ fontWeight: '900', fontSize: '1.08rem', color: 'var(--accent-cyan)', lineHeight: 1.15 }}>
+                                                    ₱{row.avg_price.toFixed(2)}<span style={{ fontSize: '0.7rem', fontWeight: '700' }}>/kg</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div style={{
+                                            background: '#f8fafc',
+                                            borderRadius: '7px',
+                                            padding: '8px 10px',
+                                            border: '1px solid #e2e8f0',
+                                            marginBottom: '10px',
+                                            fontSize: '0.75rem'
+                                        }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', gap: '8px' }}>
+                                                <span style={{ color: 'var(--text-muted)', fontWeight: '700' }}>Price Range:</span>
+                                                <span style={{ fontWeight: '800', color: 'var(--text-main)' }}>
+                                                    ₱{row.min_price.toFixed(2)} – ₱{row.max_price.toFixed(2)}
+                                                </span>
+                                            </div>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                                <span style={{ color: 'var(--text-muted)', fontWeight: '700', flexShrink: 0 }}>Best Deal:</span>
+                                                {row.bestOffer ? (
+                                                    <span style={{ fontWeight: '800', color: 'var(--success-green)', textAlign: 'right' }}>
+                                                        ₱{parseFloat(row.bestOffer.price_per_kilo).toFixed(2)}/kg • {row.bestOffer.retailer_stall_number || row.bestOffer.retailer_business_name}
+                                                    </span>
+                                                ) : (
+                                                    <span style={{ fontWeight: '800', color: 'var(--fail-red)' }}>Sold Out Today</span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                            <span style={{ fontWeight: '800', fontSize: '0.74rem', color: row.inStockStalls > 0 ? 'var(--success-green)' : 'var(--fail-red)' }}>
+                                                {row.inStockStalls} / {row.totalStalls} Stalls In Stock
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSearchQuery(row.fish_name);
+                                                    setViewMode('stalls');
+                                                }}
+                                                style={{
+                                                    padding: '7px 12px',
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: '800',
+                                                    borderRadius: '6px',
+                                                    border: 'none',
+                                                    background: 'var(--primary-navy)',
+                                                    color: '#fff',
+                                                    cursor: 'pointer'
+                                                }}
+                                            >
+                                                Compare {row.totalStalls} Stalls
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+
+                                {speciesSummaryList.length > mobileVisibleCount && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setMobileVisibleCount(prev => prev + 25)}
+                                        style={{
+                                            width: '100%',
+                                            padding: '11px',
+                                            borderRadius: '8px',
+                                            border: '1px solid var(--border-industrial)',
+                                            background: '#f8fafc',
+                                            color: 'var(--primary-navy)',
+                                            fontWeight: '800',
+                                            fontSize: '0.78rem',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        Load More Species ({speciesSummaryList.length - mobileVisibleCount} remaining)
+                                    </button>
+                                )}
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                {processedPrices.slice(0, mobileVisibleCount).map((row) => {
+                                    const priceVal = parseFloat(row.price_per_kilo || 0);
+                                    const qty = Number(row.quantity_available || 0);
+                                    const isBestPrice =
+                                        qty > 0 &&
+                                        lowestPriceBySpecies[row.fish_name] !== undefined &&
+                                        Math.abs(priceVal - lowestPriceBySpecies[row.fish_name]) < 0.005;
+                                    const statusLabel = qty <= 0 ? 'OUT OF STOCK' : qty < 50 ? 'LOW STOCK' : 'AVAILABLE';
+                                    const statusColor = qty <= 0 ? 'var(--fail-red)' : qty < 50 ? 'var(--safety-orange)' : 'var(--success-green)';
+                                    const statusBg = qty <= 0 ? 'rgba(239, 68, 68, 0.1)' : qty < 50 ? 'rgba(245, 158, 11, 0.1)' : 'rgba(16, 185, 129, 0.1)';
+
+                                    return (
+                                        <div
+                                            key={row.id}
+                                            style={{
+                                                background: newPriceIds.includes(row.id) ? 'rgba(14, 165, 233, 0.06)' : '#ffffff',
+                                                border: '1px solid var(--border-industrial)',
+                                                borderLeft: `4px solid ${isBestPrice ? 'var(--success-green)' : 'var(--primary-navy)'}`,
+                                                borderRadius: '10px',
+                                                padding: '12px',
+                                                boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)',
+                                                animation: newPriceIds.includes(row.id) ? 'pulseGlow 2s infinite' : 'none'
+                                            }}
+                                        >
+                                            {/* Row 1: Fish Name & Price */}
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '8px' }}>
+                                                <div style={{ minWidth: 0 }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                        <span style={{ fontWeight: '800', fontSize: '0.95rem', color: 'var(--primary-navy)', lineHeight: 1.2 }}>
+                                                            {row.fish_name}
+                                                        </span>
+                                                        {newPriceIds.includes(row.id) && (
+                                                            <span style={{ fontSize: '0.58rem', background: 'var(--accent-cyan)', color: '#fff', padding: '2px 5px', borderRadius: '4px', fontWeight: '800' }}>
+                                                                NEW
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <span style={{
+                                                        display: 'inline-block',
+                                                        marginTop: '4px',
+                                                        padding: '2px 8px',
+                                                        borderRadius: '12px',
+                                                        fontSize: '0.6rem',
+                                                        fontWeight: '800',
+                                                        background: row.fish_category === 'freshwater' ? 'rgba(14, 165, 233, 0.08)' : 'rgba(16, 185, 129, 0.08)',
+                                                        color: row.fish_category === 'freshwater' ? 'var(--accent-cyan)' : 'var(--success-green)',
+                                                        border: `1px solid ${row.fish_category === 'freshwater' ? 'rgba(14, 165, 233, 0.25)' : 'rgba(16, 185, 129, 0.25)'}`,
+                                                        textTransform: 'uppercase'
+                                                    }}>
+                                                        {row.fish_category}
+                                                    </span>
+                                                </div>
+
+                                                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                                    <div style={{
+                                                        fontWeight: '900',
+                                                        fontSize: '1.12rem',
+                                                        color: isBestPrice ? 'var(--success-green)' : 'var(--accent-cyan)',
+                                                        lineHeight: 1.15
+                                                    }}>
+                                                        ₱{priceVal.toFixed(2)}<span style={{ fontSize: '0.7rem', fontWeight: '700' }}>/kg</span>
+                                                    </div>
+                                                    {isBestPrice && (
+                                                        <span style={{
+                                                            display: 'inline-block',
+                                                            marginTop: '3px',
+                                                            padding: '2px 6px',
+                                                            borderRadius: '8px',
+                                                            fontSize: '0.58rem',
+                                                            fontWeight: '800',
+                                                            background: 'rgba(16, 185, 129, 0.14)',
+                                                            color: 'var(--success-green)',
+                                                            border: '1px solid var(--success-green)'
+                                                        }}>
+                                                            BEST PRICE
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Row 2: Stall Info & Availability Badge */}
+                                            <div style={{
+                                                display: 'flex',
+                                                justifyContent: 'space-between',
+                                                alignItems: 'center',
+                                                gap: '8px',
+                                                padding: '8px 10px',
+                                                background: '#f8fafc',
+                                                borderRadius: '7px',
+                                                border: '1px solid #e2e8f0',
+                                                marginBottom: '9px'
+                                            }}>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                                                    {row.retailer_stall_number && (
+                                                        <span style={{
+                                                            padding: '2px 7px',
+                                                            background: 'var(--primary-navy)',
+                                                            color: '#fff',
+                                                            borderRadius: '4px',
+                                                            fontSize: '0.66rem',
+                                                            fontWeight: '800',
+                                                            flexShrink: 0
+                                                        }}>
+                                                            {row.retailer_stall_number}
+                                                        </span>
+                                                    )}
+                                                    <span style={{ fontWeight: '700', fontSize: '0.8rem', color: 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                        {row.retailer_business_name}
+                                                    </span>
+                                                </div>
+                                                <span style={{
+                                                    padding: '3px 8px',
+                                                    borderRadius: '12px',
+                                                    fontSize: '0.62rem',
+                                                    fontWeight: '800',
+                                                    background: statusBg,
+                                                    color: statusColor,
+                                                    border: `1px solid ${statusColor}`,
+                                                    flexShrink: 0,
+                                                    whiteSpace: 'nowrap'
+                                                }}>
+                                                    {statusLabel}
+                                                </span>
+                                            </div>
+
+                                            {/* Row 3: Origin, Date & Locate Stall CTA */}
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: '600', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                    {row.origin || 'Local Catch'} • {row.market_date}
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        navigate('/market-map', {
+                                                            state: {
+                                                                highlightStall: row.retailer_stall_number || row.retailer_business_name,
+                                                                businessName: row.retailer_business_name,
+                                                                retailerId: row.retailer
+                                                            }
+                                                        })
+                                                    }
+                                                    style={{
+                                                        padding: '6px 11px',
+                                                        fontSize: '0.7rem',
+                                                        fontWeight: '800',
+                                                        borderRadius: '6px',
+                                                        border: '1px solid var(--accent-cyan)',
+                                                        background: 'rgba(14, 165, 233, 0.08)',
+                                                        color: 'var(--accent-cyan)',
+                                                        cursor: 'pointer',
+                                                        whiteSpace: 'nowrap',
+                                                        flexShrink: 0
+                                                    }}
+                                                >
+                                                    Locate Stall →
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+
+                                {processedPrices.length > mobileVisibleCount && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setMobileVisibleCount(prev => prev + 25)}
+                                        style={{
+                                            width: '100%',
+                                            padding: '11px',
+                                            borderRadius: '8px',
+                                            border: '1px solid var(--border-industrial)',
+                                            background: '#f8fafc',
+                                            color: 'var(--primary-navy)',
+                                            fontWeight: '800',
+                                            fontSize: '0.78rem',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        Load More Offers ({processedPrices.length - mobileVisibleCount} remaining)
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </div>
                 ) : viewMode === 'summary' ? (
                     <div style={{ overflowX: 'auto' }}>

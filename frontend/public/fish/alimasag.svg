@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#e0f2fe"/>
+            <stop offset="100%" stop-color="#f0f9ff"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0369a1" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Portunus pelagicus</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="crabGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0284c7"/>
+                <stop offset="55%" stop-color="#0369a1"/>
+                <stop offset="100%" stop-color="#38bdf8"/>
+            </linearGradient>
+        </defs>
+        <!-- Walking & swimming paddle legs -->
+        <g stroke="#0c4a6e" stroke-width="6" stroke-linecap="round" fill="none">
+            <path d="M 235,126 L 165,118 L 125,145"/>
+            <path d="M 238,142 L 168,148 L 135,180"/>
+            <path d="M 245,156 L 185,174 L 160,204"/>
+            <path d="M 385,126 L 455,118 L 495,145"/>
+            <path d="M 382,142 L 452,148 L 485,180"/>
+            <path d="M 375,156 L 435,174 L 460,204"/>
+        </g>
+        <!-- Back paddle swimming legs -->
+        <ellipse cx="152" cy="204" rx="22" ry="9" transform="rotate(-20 152 204)" fill="#0284c7" stroke="#0c4a6e" stroke-width="2"/>
+        <ellipse cx="468" cy="204" rx="22" ry="9" transform="rotate(20 468 204)" fill="#0284c7" stroke="#0c4a6e" stroke-width="2"/>
+        <!-- Long slender blue pincers (chelipeds) -->
+        <path d="M 245,105 L 175,78 L 195,52 L 235,66 L 205,74 L 235,88" fill="#0369a1" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M 375,105 L 445,78 L 425,52 L 385,66 L 415,74 L 385,88" fill="#0369a1" stroke="#0f172a" stroke-width="2.2" stroke-linejoin="round"/>
+        <!-- Spiny oval carapace -->
+        <path d="M 208,124 L 228,95 Q 310,74 392,95 L 412,124 Q 395,168 310,174 Q 225,168 208,124 Z" fill="url(#crabGrad)" stroke="#0f172a" stroke-width="2.5"/>
+        <!-- White marbled mottling spots on shell -->
+        <g fill="#e0f2fe" opacity="0.85">
+            <circle cx="275" cy="116" r="5"/><circle cx="310" cy="108" r="6"/><circle cx="345" cy="116" r="5"/>
+            <circle cx="255" cy="134" r="4"/><circle cx="292" cy="136" r="5"/><circle cx="328" cy="136" r="5"/><circle cx="365" cy="134" r="4"/>
+            <circle cx="310" cy="154" r="4.5"/>
+        </g>
+        <!-- Stalked eyes -->
+        <circle cx="282" cy="90" r="5.5" fill="#0f172a" stroke="#ffffff" stroke-width="1.5"/>
+        <circle cx="338" cy="90" r="5.5" fill="#0f172a" stroke="#ffffff" stroke-width="1.5"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Spiny oval shell with white spots</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Bright blue slender pincers</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Flat rear paddle swimming legs</text>
+    </g>
+</svg>

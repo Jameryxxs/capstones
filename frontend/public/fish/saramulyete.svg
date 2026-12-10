@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff1f2"/>
+            <stop offset="100%" stop-color="#fff7ed"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#be123c" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Upeneus sulphureus</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#e11d48"/>
+                <stop offset="35%" stop-color="#fb7185"/>
+                <stop offset="65%" stop-color="#fde047"/>
+                <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+        </defs>
+        <!-- Forked pinkish-yellow tail -->
+        <polygon points="468,128 548,78 520,128 548,178" fill="#fb7185" stroke="#881337" stroke-width="2"/>
+        <!-- Two separate dorsal fins (first with black tip!) -->
+        <polygon points="200,86 232,44 268,84" fill="#fde047" stroke="#881337" stroke-width="1.6"/>
+        <polygon points="222,58 232,44 244,58" fill="#0f172a"/>
+        <polygon points="318,86 352,56 388,96" fill="#fda4af" stroke="#881337" stroke-width="1.5"/>
+        <polygon points="325,170 362,190 388,158" fill="#fef08a" stroke="#881337" stroke-width="1.5"/>
+        <!-- Tapered goatfish body -->
+        <path d="M 80,140 C 102,96 175,76 285,82 C 378,86 442,108 474,128 C 442,148 378,166 285,172 C 185,178 108,168 80,140 Z" fill="url(#bodyGrad)" stroke="#881337" stroke-width="2.5"/>
+        <!-- Two bright yellow horizontal goatfish stripes -->
+        <path d="M 155,116 Q 295,110 452,126" fill="none" stroke="#eab308" stroke-width="4.5"/>
+        <path d="M 155,132 Q 295,128 446,136" fill="none" stroke="#facc15" stroke-width="3.5"/>
+        <!-- Signature twin chin barbels (whiskers)! -->
+        <path d="M 98,154 Q 112,186 142,198" fill="none" stroke="#ca8a04" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M 106,156 Q 124,182 154,190" fill="none" stroke="#eab308" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M 154,96 Q 170,130 152,166" fill="none" stroke="#881337" stroke-width="2.2"/>
+        <polygon points="168,134 222,122 212,152" fill="#fda4af" stroke="#881337" stroke-width="1.4"/>
+        <circle cx="122" cy="112" r="9.5" fill="#fef08a" stroke="#881337" stroke-width="2"/>
+        <circle cx="122" cy="112" r="4.5" fill="#0f172a"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Pair of chin whiskers (barbels)</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Pinkish body with yellow stripes</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Black tip on first dorsal fin</text>
+    </g>
+</svg>

@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Card from '../components/Card';
-import api, { getUserRole } from '../api';
+import api, { getUserRole, getWsUrl } from '../api';
 import Table from '../components/Table';
 import LoadingSpinner from '../components/LoadingSpinner';
+
+const ALL_STALL_CODES = Array.from({ length: 30 }, (_, i) => `F${(i + 1).toString().padStart(2, '0')}`);
 
 const Retailers = () => {
     const location = useLocation();
@@ -16,8 +18,14 @@ const Retailers = () => {
     const [activeTab, setActiveTab] = useState('suppliers'); // 'suppliers' or 'retailers'
     const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
     const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
     const [editingRetailer, setEditingRetailer] = useState(null);
+    const [editError, setEditError] = useState('');
     const [historyRetailer, setHistoryRetailer] = useState(null);
+    const [vacatingRetailer, setVacatingRetailer] = useState(null);
+    const [vacateReason, setVacateReason] = useState('Lease Permit Expired');
+    const [vacateBusy, setVacateBusy] = useState(false);
+    const [actionBanner, setActionBanner] = useState('');
     const [editFormData, setEditFormData] = useState({
         business_name: '',
         owner_name: '',
@@ -28,7 +36,17 @@ const Retailers = () => {
         transfer_reason: 'Voluntary Turn-over to New Operator'
     });
 
+    const refreshRetailers = useCallback(async () => {
+        try {
+            const res = await api.get('retailers/');
+            setRetailers(res.data || []);
+        } catch (err) {
+            console.error('Error refreshing retailers:', err);
+        }
+    }, []);
+
     const handleEditClick = (retailer) => {
+        setEditError('');
         setEditingRetailer(retailer);
         setEditFormData({
             business_name: retailer.business_name || '',
@@ -43,17 +61,37 @@ const Retailers = () => {
 
     const handleUpdateRetailer = async (e) => {
         e.preventDefault();
+        setEditError('');
         try {
             await api.patch(`retailers/${editingRetailer.id}/`, editFormData);
-
-            // Refresh the retailers list
-            const res = await api.get('retailers/');
-            setRetailers(res.data);
-
+            await refreshRetailers();
             setEditingRetailer(null);
         } catch (error) {
             console.error("Error updating retailer:", error);
-            alert("Failed to update retailer.");
+            setEditError(
+                error.response?.data?.error ||
+                error.response?.data?.detail ||
+                "Failed to update retailer profile."
+            );
+        }
+    };
+
+    const handleConfirmVacate = async () => {
+        if (!vacatingRetailer) return;
+        setVacateBusy(true);
+        try {
+            const res = await api.post(`retailers/${vacatingRetailer.id}/vacate/`, {
+                reason: vacateReason
+            });
+            setVacatingRetailer(null);
+            setActionBanner(res.data?.message || `Stall ${vacatingRetailer.stall_number} is now vacant.`);
+            setTimeout(() => setActionBanner(''), 6000);
+            await refreshRetailers();
+        } catch (error) {
+            console.error("Error vacating stall:", error);
+            alert(error.response?.data?.error || "Failed to make stall vacant.");
+        } finally {
+            setVacateBusy(false);
         }
     };
 
@@ -87,9 +125,47 @@ const Retailers = () => {
 
         fetchData();
 
-        return () => window.removeEventListener('resize', handleResize);
+        let socket;
+        try {
+            socket = new WebSocket(getWsUrl());
+            socket.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'STALL_UPDATE') {
+                        refreshRetailers();
+                    }
+                } catch (e) {
+                    console.error('Directory WS parse error:', e);
+                }
+            };
+        } catch (wsErr) {
+            console.error('Directory WS error:', wsErr);
+        }
+
+        return () => {
+            window.removeEventListener('resize', handleResize);
+            if (socket && socket.readyState === 1) socket.close();
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    const stallSummary = useMemo(() => {
+        const occupiedMap = {};
+        retailers.forEach((r) => {
+            if ((r.status || '').toLowerCase() === 'active') {
+                const code = (r.stall_number || '').trim().toUpperCase();
+                if (ALL_STALL_CODES.includes(code) && !occupiedMap[code]) {
+                    occupiedMap[code] = r;
+                }
+            }
+        });
+        const vacantCodes = ALL_STALL_CODES.filter((code) => !occupiedMap[code]);
+        return {
+            occupiedMap,
+            occupiedCount: ALL_STALL_CODES.length - vacantCodes.length,
+            vacantCodes
+        };
+    }, [retailers]);
 
     const retailerColumns = [
         {
@@ -134,11 +210,11 @@ const Retailers = () => {
             accessor: 'status',
             render: (row) => (
                 <span style={{ 
-                    color: row.status === 'Active' ? 'var(--success-green)' : 'var(--fail-red)',
+                    color: row.status === 'Active' ? 'var(--success-green)' : '#64748b',
                     fontWeight: 'bold',
                     fontSize: '0.75rem'
                 }}>
-                    {row.status.toUpperCase()}
+                    {row.status === 'Active' ? 'ACTIVE' : row.status === 'Inactive' ? 'VACATED / INACTIVE' : row.status.toUpperCase()}
                 </span>
             )
         },
@@ -146,6 +222,7 @@ const Retailers = () => {
             header: 'Stall History & Actions',
             render: (row) => {
                 const pastCount = Array.isArray(row.ownership_history) ? row.ownership_history.length : 0;
+                const isActiveRow = (row.status || '').toLowerCase() === 'active';
                 return (
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                         <button
@@ -179,7 +256,51 @@ const Retailers = () => {
                                     fontWeight: '700'
                                 }}
                             >
-                                Edit
+                                {isActiveRow ? 'Edit' : 'Reactivate / Edit'}
+                            </button>
+                        )}
+                        {canEdit && isActiveRow && (
+                            <button
+                                type="button"
+                                onClick={() => navigate('/my-stall', {
+                                    state: {
+                                        retailerId: row.id,
+                                        stallNumber: row.stall_number
+                                    }
+                                })}
+                                style={{
+                                    padding: '5px 10px',
+                                    background: 'var(--primary-navy)',
+                                    border: '1px solid var(--primary-navy)',
+                                    color: '#ffffff',
+                                    borderRadius: '4px',
+                                    cursor: 'pointer',
+                                    fontSize: '0.74rem',
+                                    fontWeight: '700'
+                                }}
+                            >
+                                Manage Fish
+                            </button>
+                        )}
+                        {canEdit && isActiveRow && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setVacateReason('Lease Permit Expired');
+                                    setVacatingRetailer(row);
+                                }}
+                                style={{
+                                    padding: '5px 10px',
+                                    background: '#fef2f2',
+                                    border: '1px solid #fca5a5',
+                                    color: '#b91c1c',
+                                    borderRadius: '4px',
+                                    cursor: 'pointer',
+                                    fontSize: '0.74rem',
+                                    fontWeight: '700'
+                                }}
+                            >
+                                Make Vacant
                             </button>
                         )}
                     </div>
@@ -212,6 +333,9 @@ const Retailers = () => {
     ];
 
     const filteredRetailers = retailers.filter(r => {
+        const isActive = (r.status || '').toLowerCase() === 'active';
+        if (statusFilter === 'active' && !isActive) return false;
+        if (statusFilter === 'inactive' && isActive) return false;
         const q = searchQuery.toLowerCase();
         const matchesCurrent =
             (r.business_name || '').toLowerCase().includes(q) ||
@@ -296,6 +420,32 @@ const Retailers = () => {
                 </div>
             </div>
 
+            {actionBanner && (
+                <div style={{
+                    marginBottom: '16px',
+                    padding: '10px 14px',
+                    background: '#ecfdf5',
+                    border: '1px solid #86efac',
+                    borderRadius: '6px',
+                    color: '#166534',
+                    fontSize: '0.82rem',
+                    fontWeight: '700',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '10px'
+                }}>
+                    <span>✓ {actionBanner}</span>
+                    <button
+                        type="button"
+                        onClick={() => setActionBanner('')}
+                        style={{ background: 'none', border: 'none', color: '#166534', fontWeight: '800', cursor: 'pointer' }}
+                    >
+                        ✕
+                    </button>
+                </div>
+            )}
+
             <Card title={activeTab === 'suppliers' ? "ACTIVE SUPPLY VESSELS" : "REGISTERED MARKET STALLS & OWNERSHIP DIRECTORY"}>
                 {activeTab === 'suppliers' ? (
                     <Table 
@@ -303,10 +453,64 @@ const Retailers = () => {
                         data={filteredSuppliers} 
                     />
                 ) : (
-                    <Table 
-                        columns={retailerColumns} 
-                        data={filteredRetailers} 
-                    />
+                    <>
+                        <div style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '10px 12px',
+                            marginBottom: '14px',
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: '6px'
+                        }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', fontSize: '0.78rem' }}>
+                                <span style={{ fontWeight: '800', color: '#0f172a' }}>
+                                    Occupied: {stallSummary.occupiedCount} / 30
+                                </span>
+                                <span style={{ color: '#cbd5e1' }}>|</span>
+                                <span style={{ fontWeight: '800', color: stallSummary.vacantCodes.length > 0 ? '#15803d' : '#b91c1c' }}>
+                                    Vacant: {stallSummary.vacantCodes.length} / 30
+                                </span>
+                                {stallSummary.vacantCodes.length > 0 && (
+                                    <span style={{ color: '#475569', fontSize: '0.75rem' }}>
+                                        ({stallSummary.vacantCodes.join(', ')})
+                                    </span>
+                                )}
+                            </div>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                                {[
+                                    { key: 'all', label: `All (${retailers.length})` },
+                                    { key: 'active', label: `Active (${retailers.filter(r => (r.status || '').toLowerCase() === 'active').length})` },
+                                    { key: 'inactive', label: `Vacated (${retailers.filter(r => (r.status || '').toLowerCase() !== 'active').length})` }
+                                ].map((f) => (
+                                    <button
+                                        key={f.key}
+                                        type="button"
+                                        onClick={() => setStatusFilter(f.key)}
+                                        style={{
+                                            padding: '4px 10px',
+                                            borderRadius: '4px',
+                                            fontSize: '0.73rem',
+                                            fontWeight: '700',
+                                            cursor: 'pointer',
+                                            border: statusFilter === f.key ? '1px solid var(--primary-navy)' : '1px solid #cbd5e1',
+                                            background: statusFilter === f.key ? 'var(--primary-navy)' : '#ffffff',
+                                            color: statusFilter === f.key ? '#ffffff' : '#475569'
+                                        }}
+                                    >
+                                        {f.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <Table 
+                            columns={retailerColumns} 
+                            data={filteredRetailers} 
+                        />
+                    </>
                 )}
             </Card>
 
@@ -470,6 +674,20 @@ const Retailers = () => {
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(15, 23, 42, 0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', boxSizing: 'border-box', zIndex: 1000 }}>
                     <Card style={{ width: '460px', maxWidth: '100%', borderTop: '4px solid var(--accent-cyan)' }}>
                         <h3 style={{ marginTop: 0, color: 'var(--primary-navy)' }}>Edit Stall &amp; Retailer Profile ({editingRetailer.stall_number})</h3>
+                        {editError && (
+                            <div style={{
+                                marginBottom: '12px',
+                                padding: '9px 12px',
+                                background: '#fef2f2',
+                                border: '1px solid #fca5a5',
+                                borderRadius: '6px',
+                                color: '#b91c1c',
+                                fontSize: '0.78rem',
+                                fontWeight: '700'
+                            }}>
+                                {editError}
+                            </div>
+                        )}
                         <form onSubmit={handleUpdateRetailer}>
                             <div style={{ marginBottom: '12px' }}>
                                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '4px' }}>Current Owner / Operator Name</label>
@@ -491,7 +709,7 @@ const Retailers = () => {
                                     required
                                 />
                             </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '4px' }}>Stall Number</label>
                                     <select 
@@ -503,9 +721,15 @@ const Retailers = () => {
                                         {editFormData.stall_number && !/^F(0[1-9]|[12]\d|30)$/.test(editFormData.stall_number) && (
                                             <option value={editFormData.stall_number}>{editFormData.stall_number}</option>
                                         )}
-                                        {Array.from({ length: 30 }, (_, i) => {
-                                            const code = `F${(i + 1).toString().padStart(2, '0')}`;
-                                            return <option key={code} value={code}>{code}</option>;
+                                        {ALL_STALL_CODES.map((code) => {
+                                            const occ = stallSummary.occupiedMap[code];
+                                            const takenByOther = Boolean(occ && occ.id !== editingRetailer.id);
+                                            const disableOption = takenByOther && editFormData.status === 'Active';
+                                            return (
+                                                <option key={code} value={code} disabled={disableOption}>
+                                                    {takenByOther ? `${code} — Occupied (${occ.business_name})` : `${code}${occ ? ' (Current)' : ' — Vacant'}`}
+                                                </option>
+                                            );
                                         })}
                                     </select>
                                 </div>
@@ -516,8 +740,8 @@ const Retailers = () => {
                                         onChange={(e) => setEditFormData({...editFormData, status: e.target.value})}
                                         style={{ width: '100%', padding: '8px', border: '1px solid var(--border-industrial)', borderRadius: '4px' }}
                                     >
-                                        <option value="Active">Active</option>
-                                        <option value="Inactive">Inactive</option>
+                                        <option value="Active">Active (Occupied)</option>
+                                        <option value="Inactive">Inactive (Make Stall Vacant)</option>
                                         <option value="Suspended">Suspended</option>
                                     </select>
                                 </div>
@@ -566,6 +790,108 @@ const Retailers = () => {
                             </div>
                         </form>
                     </Card>
+                </div>
+            )}
+
+            {/* VACATE STALL CONFIRMATION MODAL */}
+            {vacatingRetailer && (
+                <div
+                    onClick={() => !vacateBusy && setVacatingRetailer(null)}
+                    style={{
+                        position: 'fixed',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        background: 'rgba(15, 23, 42, 0.6)',
+                        backdropFilter: 'blur(4px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '16px',
+                        boxSizing: 'border-box',
+                        zIndex: 1100
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            background: '#ffffff',
+                            border: '1px solid #e2e8f0',
+                            borderTop: '4px solid #dc2626',
+                            borderRadius: '8px',
+                            width: '100%',
+                            maxWidth: '440px',
+                            padding: '22px',
+                            boxShadow: '0 20px 35px rgba(15, 23, 42, 0.2)'
+                        }}
+                    >
+                        <h3 style={{ margin: '0 0 6px', color: '#0f172a', fontSize: '1.05rem', fontWeight: '800' }}>
+                            Make Stall {vacatingRetailer.stall_number} Vacant?
+                        </h3>
+                        <p style={{ margin: '0 0 14px', color: '#475569', fontSize: '0.82rem', lineHeight: '1.5' }}>
+                            This will record <strong>{vacatingRetailer.business_name}</strong> ({vacatingRetailer.owner_name || 'Current Operator'}) in Stall Ownership History, clear active fish inventory, and mark <strong>Stall {vacatingRetailer.stall_number}</strong> as <strong>Vacant</strong> across the Stall Map and Retailer Registration page.
+                        </p>
+                        <div style={{ marginBottom: '16px' }}>
+                            <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: '700', color: '#475569', marginBottom: '5px' }}>
+                                Reason for Vacating Stall
+                            </label>
+                            <select
+                                value={vacateReason}
+                                onChange={(e) => setVacateReason(e.target.value)}
+                                style={{
+                                    width: '100%',
+                                    padding: '8px 10px',
+                                    borderRadius: '5px',
+                                    border: '1px solid #cbd5e1',
+                                    fontSize: '0.82rem',
+                                    background: '#ffffff'
+                                }}
+                            >
+                                <option value="Lease Permit Expired">Lease Permit Expired</option>
+                                <option value="Voluntary Stall Surrender">Voluntary Stall Surrender</option>
+                                <option value="Non-Renewal of Contract">Non-Renewal of Contract</option>
+                                <option value="Transferred / Reassigned by Port Admin">Transferred / Reassigned by Port Admin</option>
+                                <option value="Account Closed / Inactive">Account Closed / Inactive</option>
+                            </select>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                            <button
+                                type="button"
+                                disabled={vacateBusy}
+                                onClick={() => setVacatingRetailer(null)}
+                                style={{
+                                    padding: '8px 16px',
+                                    background: '#f8fafc',
+                                    border: '1px solid #cbd5e1',
+                                    color: '#334155',
+                                    borderRadius: '4px',
+                                    cursor: 'pointer',
+                                    fontWeight: '700',
+                                    fontSize: '0.8rem'
+                                }}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={vacateBusy}
+                                onClick={handleConfirmVacate}
+                                style={{
+                                    padding: '8px 16px',
+                                    background: '#dc2626',
+                                    border: 'none',
+                                    color: '#ffffff',
+                                    borderRadius: '4px',
+                                    cursor: vacateBusy ? 'wait' : 'pointer',
+                                    fontWeight: '700',
+                                    fontSize: '0.8rem'
+                                }}
+                            >
+                                {vacateBusy ? 'Vacating...' : `Confirm — Make ${vacatingRetailer.stall_number} Vacant`}
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

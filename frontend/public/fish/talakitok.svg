@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f0f9ff"/>
+            <stop offset="100%" stop-color="#f8fafc"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0284c7" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Caranx ignobilis</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#475569"/>
+                <stop offset="35%" stop-color="#94a3b8"/>
+                <stop offset="68%" stop-color="#e2e8f0"/>
+                <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+        </defs>
+        <!-- Powerful wide forked tail -->
+        <polygon points="476,128 558,60 520,128 558,196" fill="#475569" stroke="#0f172a" stroke-width="2.2"/>
+        <!-- High sickle-shaped second dorsal & anal fins -->
+        <polygon points="220,76 248,46 276,74" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <path d="M 284,74 L 304,34 L 332,76 L 446,104 L 446,114 L 284,84 Z" fill="#64748b" stroke="#0f172a" stroke-width="1.8"/>
+        <path d="M 292,180 L 314,212 L 342,174 L 446,148 L 446,138 L 292,168 Z" fill="#94a3b8" stroke="#0f172a" stroke-width="1.8"/>
+        <!-- Steep-forehead deep compressed trevally body -->
+        <path d="M 76,136 C 90,74 172,54 295,68 C 388,78 446,104 482,128 C 446,152 388,176 295,186 C 178,198 94,182 76,136 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+        <!-- Arched lateral line with heavy rear bony scutes -->
+        <path d="M 164,104 Q 248,88 318,128 L 474,128" fill="none" stroke="#334155" stroke-width="2.2"/>
+        <path d="M 332,124 L 332,132 M 352,124 L 352,132 M 372,124 L 372,132 M 392,124 L 392,132 M 412,124 L 412,132 M 432,124 L 432,132 M 452,124 L 452,132" stroke="#1e293b" stroke-width="2.2"/>
+        <!-- Long curved sickle pectoral fin -->
+        <path d="M 176,134 Q 248,118 308,154 Q 246,144 176,148 Z" fill="#cbd5e1" stroke="#334155" stroke-width="1.8"/>
+        <path d="M 162,84 Q 182,128 160,174" fill="none" stroke="#1e293b" stroke-width="2.4"/>
+        <circle cx="120" cy="112" r="10" fill="#fef08a" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="120" cy="112" r="5" fill="#0f172a"/>
+        <path d="M 76,136 L 122,146" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Deep silver body & steep forehead</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Long sickle pectoral & dorsal fins</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Strong bony scutes near tail</text>
+    </g>
+</svg>

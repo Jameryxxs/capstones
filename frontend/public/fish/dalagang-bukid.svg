@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#eff6ff"/>
+            <stop offset="100%" stop-color="#fefce8"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#2563eb" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Caesio cuning</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#2563eb"/>
+                <stop offset="48%" stop-color="#38bdf8"/>
+                <stop offset="72%" stop-color="#fde047"/>
+                <stop offset="100%" stop-color="#facc15"/>
+            </linearGradient>
+        </defs>
+        <!-- Bright canary-yellow deeply forked tail -->
+        <polygon points="468,128 552,66 518,128 552,190" fill="#facc15" stroke="#854d0e" stroke-width="2"/>
+        <!-- Continuous blue-to-yellow dorsal fin -->
+        <path d="M 192,78 Q 320,44 446,96 L 446,114 L 192,94 Z" fill="#eab308" stroke="#1e3a8a" stroke-width="1.8"/>
+        <path d="M 304,178 Q 382,196 442,154 L 442,140 L 304,166 Z" fill="#fda4af" stroke="#881337" stroke-width="1.6"/>
+        <!-- Oval-deep fusilier body -->
+        <path d="M 74,128 C 122,68 232,58 352,78 C 420,90 456,112 474,128 C 456,144 420,166 352,178 C 232,198 122,188 74,128 Z" fill="url(#bodyGrad)" stroke="#1e3a8a" stroke-width="2.5"/>
+        <!-- Pinkish-white lower belly blush -->
+        <path d="M 130,162 Q 255,194 375,168 Q 255,172 130,162 Z" fill="#ffe4e6" opacity="0.85"/>
+        <path d="M 156,90 Q 174,128 154,166" fill="none" stroke="#1e3a8a" stroke-width="2.4"/>
+        <polygon points="170,134 236,116 222,150" fill="#fef08a" stroke="#854d0e" stroke-width="1.5"/>
+        <circle cx="116" cy="118" r="10" fill="#fef08a" stroke="#1e3a8a" stroke-width="2"/>
+        <circle cx="116" cy="118" r="5" fill="#0f172a"/>
+        <path d="M 74,128 L 108,134" stroke="#1e3a8a" stroke-width="2.2" stroke-linecap="round"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Metallic sky-blue front body</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Bright yellow rear back & tail</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Rosy-white lower belly sheen</text>
+    </g>
+</svg>

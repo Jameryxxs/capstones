@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260" width="100%" height="100%">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#e0f2fe"/>
+            <stop offset="100%" stop-color="#f8fafc"/>
+        </linearGradient>
+        <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#cbd5e1" stroke-width="0.5" opacity="0.45"/>
+        </pattern>
+    </defs>
+    <rect width="620" height="260" rx="14" fill="url(#bg)"/>
+    <rect width="620" height="260" rx="14" fill="url(#grid)"/>
+
+    <!-- Top Header Watermark -->
+    <text x="22" y="28" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-weight="800" fill="#0369a1" letter-spacing="1">PFDA LUCENA FISH PORT • SPECIES IDENTIFICATION GUIDE</text>
+    <text x="598" y="28" text-anchor="end" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="11" font-style="italic" font-weight="700" fill="#475569">Scomberomorus commerson</text>
+
+    <!-- Measurement scale bar -->
+    <line x1="70" y1="224" x2="550" y2="224" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,4"/>
+    <line x1="70" y1="218" x2="70" y2="230" stroke="#64748b" stroke-width="1.5"/>
+    <line x1="550" y1="218" x2="550" y2="230" stroke="#64748b" stroke-width="1.5"/>
+
+    <!-- Main Species Illustration -->
+    <defs>
+            <linearGradient id="bodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0c4a6e"/>
+                <stop offset="38%" stop-color="#0284c7"/>
+                <stop offset="58%" stop-color="#cbd5e1"/>
+                <stop offset="100%" stop-color="#ffffff"/>
+            </linearGradient>
+        </defs>
+        <!-- Wide deeply forked sickle tail -->
+        <polygon points="494,128 564,66 530,128 564,190" fill="#0c4a6e" stroke="#0f172a" stroke-width="2"/>
+        <!-- Dorsal fins & 9-10 trailing mackerel finlets -->
+        <polygon points="184,92 224,62 288,88" fill="#0369a1" stroke="#0f172a" stroke-width="1.5"/>
+        <polygon points="316,90 344,54 366,94" fill="#0284c7" stroke="#0f172a" stroke-width="1.5"/>
+        <polygon points="384,96 392,88 398,99" fill="#0c4a6e"/>
+        <polygon points="406,100 414,92 420,103" fill="#0c4a6e"/>
+        <polygon points="428,105 436,97 442,108" fill="#0c4a6e"/>
+        <polygon points="450,111 458,103 464,114" fill="#0c4a6e"/>
+        <polygon points="324,164 348,196 370,158" fill="#94a3b8" stroke="#334155" stroke-width="1.5"/>
+        <!-- Long sleek streamlined Spanish Mackerel body -->
+        <path d="M 56,128 C 118,86 248,80 378,96 C 440,104 476,116 500,128 C 476,140 440,152 378,160 C 248,176 118,170 56,128 Z" fill="url(#bodyGrad)" stroke="#0f172a" stroke-width="2.5"/>
+        <!-- Iconic vertical wavy zebra bars along flanks! -->
+        <g stroke="#1e3a8a" stroke-width="2.8" fill="none" opacity="0.72">
+            <path d="M 205,94 Q 210,126 202,156"/><path d="M 228,92 Q 234,126 226,158"/>
+            <path d="M 252,91 Q 258,126 250,160"/><path d="M 276,92 Q 282,126 274,160"/>
+            <path d="M 300,93 Q 306,126 298,158"/><path d="M 324,95 Q 330,126 322,156"/>
+            <path d="M 348,98 Q 354,126 346,154"/><path d="M 372,101 Q 378,126 370,152"/>
+            <path d="M 396,105 Q 402,126 394,148"/><path d="M 420,110 Q 425,126 418,144"/>
+        </g>
+        <path d="M 150,98 Q 168,128 148,158" fill="none" stroke="#0f172a" stroke-width="2.3"/>
+        <circle cx="106" cy="118" r="8.5" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+        <circle cx="106" cy="118" r="4.2" fill="#0f172a"/>
+        <path d="M 56,128 L 116,136" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round"/>
+
+    <!-- Bottom Trait Callout Badges -->
+    <g font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="10" font-weight="700" fill="#0f172a">
+        <rect x="20" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="112" y="248" text-anchor="middle">1. Long sleek silver-blue mackerel</text>
+        <rect x="212" y="234" width="196" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="310" y="248" text-anchor="middle">2. Numerous wavy vertical flank bars</text>
+        <rect x="416" y="234" width="184" height="20" rx="4" fill="#ffffff" stroke="#cbd5e1"/>
+        <text x="508" y="248" text-anchor="middle">3. Sharp pointed snout & tail finlets</text>
+    </g>
+</svg>
